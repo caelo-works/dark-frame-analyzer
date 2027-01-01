@@ -14,7 +14,7 @@
 
 \author { Caelo Works }
 
-\copyright { 2026 Caelo Works }
+\copyright { 2026-2027 Caelo Works }
 
 \brief { Analyse une série de darks et signale ceux qui ne vont pas avec le
 reste de la série, avant qu'ils n'entrent dans le master dark. }
