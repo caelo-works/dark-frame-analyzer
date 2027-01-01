@@ -6,6 +6,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.2] — 2027-01-01
+
+### Changed
+- Copyright notices now read 2026-2027, in the script header and in the
+  English and French documentation pages. The script behaves as in 1.11.1.
+
 ## [1.11.1] — 2026-10-31
 
 ### Changed
@@ -206,7 +212,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   anti-quantization safeguards, color-coded results table and detailed
   console report. Includes the Python reference implementation.
 
-[Unreleased]: https://github.com/caelo-works/dark-frame-analyzer/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/caelo-works/dark-frame-analyzer/compare/v1.11.2...HEAD
+[1.11.2]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.11.2
 [1.11.1]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.11.1
 [1.11.0]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.11.0
 [1.10.0]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.10.0

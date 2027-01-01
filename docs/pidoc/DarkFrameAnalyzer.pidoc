@@ -15,7 +15,7 @@
 
 \author { Caelo Works }
 
-\copyright { 2026 Caelo Works }
+\copyright { 2026-2027 Caelo Works }
 
 \brief { Analyzes a series of dark frames and flags the ones that do not
 belong with the rest of the series, before they reach the master dark. }

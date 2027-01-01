@@ -5,7 +5,7 @@
 // Analyzes a series of dark FITS frames, computes key statistics for each
 // frame and identifies outliers to exclude before WBPP integration.
 //
-// Copyright (C) 2026 CaeloWorks
+// Copyright (C) 2026-2027 CaeloWorks
 //
 // This program is free software: you can redistribute it and/or modify it
 // under the terms of the GNU General Public License as published by the
@@ -29,7 +29,7 @@
 #include <pjsr/UndoFlag.jsh>
 #include <pjsr/StdCursor.jsh>
 
-#define VERSION "1.11.1"
+#define VERSION "1.11.2"
 #define TITLE   "Dark Frame Analyzer"
 #define SCALE   65535
 
