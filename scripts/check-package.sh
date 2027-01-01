@@ -30,11 +30,11 @@ note() { printf '  ok    %s\n' "$*"; }
 bad()  { printf '  FAIL  %s\n' "$*"; fail=1; }
 
 tree="$( unzip -Z1 "$ZIP" | grep -v '/$' )"
-# File contents are captured whole, never piped into grep -q: grep would stop at
-# the first match, unzip would die of SIGPIPE, and pipefail would report a
-# failure on a good package.
+# Listings and file contents are captured whole, never piped into grep -q: grep
+# would stop at the first match, the writer would die of SIGPIPE, and pipefail
+# would report a failure on a good package.
 member() { unzip -p "$ZIP" "$1" 2>/dev/null || true; }
-has() { printf '%s\n' "$tree" | grep -qxF "$1"; }
+has() { grep -qxF "$1" <<< "$tree"; }
 
 echo "Package contract: $( basename "$ZIP" )"
 

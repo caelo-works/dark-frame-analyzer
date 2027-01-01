@@ -57,10 +57,15 @@ doc/scripts/DarkFrameAnalyzer-fr/DarkFrameAnalyzer-fr.html"
 assert_entries() {
    # Exact-path membership for every expected entry (no regex, no suffix
    # matching: a misplaced file must fail even if the count is right)
+   # The listing is captured whole, never piped into grep -q: grep stops at
+   # the first match, unzip may then die of SIGPIPE, and pipefail would
+   # report a failure on a good package
+   local listing
+   listing="$(unzip -Z1 dist/DarkFrameAnalyzer-*.zip)"
    while IFS= read -r entry; do
-      unzip -Z1 dist/DarkFrameAnalyzer-*.zip | grep -qxF "$entry"
+      grep -qxF "$entry" <<< "$listing"
    done <<< "$1"
-   test "$(unzip -Z1 dist/DarkFrameAnalyzer-*.zip | wc -l)" -eq "$2"
+   test "$(wc -l <<< "$listing")" -eq "$2"
 }
 
 echo "--- unsigned zip: install layout and exact entry set"
@@ -71,13 +76,14 @@ echo "--- CPD Program Rules: deployment directories and protected files"
 # Rule 4.2: the deployment directories of the Update Repository Reference
 # (Table 3). Anything else is reserved to official PixInsight packages.
 ALLOWED_DIRS='^(bin|rsc/icons/(script|module)|rsc/cursors/(script|module)|rsc/images/(script|module)|src/scripts|doc/docs|doc/tools|doc/scripts)/'
-outside="$(unzip -Z1 dist/DarkFrameAnalyzer-*.zip | grep -Ev "$ALLOWED_DIRS" || true)"
+listing="$(unzip -Z1 dist/DarkFrameAnalyzer-*.zip)"
+outside="$(grep -Ev "$ALLOWED_DIRS" <<< "$listing" || true)"
 if [ -n "$outside" ]; then
    echo "ERROR: entries outside the allowed deployment directories:" >&2
    echo "$outside" >&2
    exit 1
 fi
-if unzip -Z1 dist/DarkFrameAnalyzer-*.zip | grep -Eq '(^|/)etc/'; then
+if grep -Eq '(^|/)etc/' <<< "$listing"; then
    echo "ERROR: the package contains an etc/ tree" >&2
    exit 1
 fi
@@ -97,7 +103,7 @@ fi
 # PixInsight integrates the documentation page named after #feature-id
 FEATURE_ID="$(sed -n 's/^#feature-id[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\1/p' DarkFrameAnalyzer.js | head -n 1)"
 test -n "$FEATURE_ID"
-unzip -Z1 dist/DarkFrameAnalyzer-*.zip | grep -qxF "doc/scripts/$FEATURE_ID/$FEATURE_ID.html"
+grep -qxF "doc/scripts/$FEATURE_ID/$FEATURE_ID.html" <<< "$listing"
 
 echo "--- update site ingest contract (unsigned)"
 scripts/check-package.sh dist/DarkFrameAnalyzer-*.zip
