@@ -34,8 +34,8 @@ darks into their master dark in WBPP.
 |---|---|
 | Version | 1.11.2 |
 | Licence | GPL-3.0 — free and open source |
-| Requires | **PixInsight 1.9.0 or newer** — Windows, macOS, Linux |
-| Tested with | PixInsight 1.9.4 and 1.9.5 |
+| Requires | **PixInsight 1.9.4 or newer** — Windows, macOS, Linux |
+| Tested with | PixInsight 1.9.6 |
 | Where it appears | **Script → CaeloWorks → DarkFrameAnalyzer** |
 | Input formats | FITS (`.fits`, `.fit`, `.fts`) and XISF (`.xisf`) |
 | Documentation | Installed with the script by the update repository, in English and French, inside the PixInsight reference documentation |

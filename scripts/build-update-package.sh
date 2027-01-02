@@ -155,7 +155,7 @@ cat > "$DIST_DIR/update-package.json" <<EOF
   "sha1": "$SHA1",
   "type": "script",
   "releaseDate": "$RELEASE_DATE",
-  "piVersionRange": "1.9.0:1.9.99",
+  "piVersionRange": "1.9.4:1.9.99",
   "title": "$SCRIPT_TITLE v$VERSION",
   "descriptionHtml": "<p>Analyzes a series of dark frames (FITS or XISF) and flags out-of-spec frames before WBPP integration. Robust per-frame statistics — clipped median, exact MAD, hot pixels, thermal drift, spatial uniformity — with anti-quantization safeguards. Full console report, CSV export and WBPP exclusion tools.</p>"
 }

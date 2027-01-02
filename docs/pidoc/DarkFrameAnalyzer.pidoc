@@ -235,7 +235,7 @@ there, and touches no setting belonging to PixInsight or to another product.
 
 \list [spaced] {
 
-{ PixInsight 1.9.0 or newer, on Windows, macOS and Linux. }
+{ PixInsight 1.9.4 or newer, on Windows, macOS and Linux. }
 
 { FITS (\c { .fits }, \c { .fit }, \c { .fts }) and XISF (\c { .xisf }) dark frames. }
 

@@ -5,7 +5,7 @@
 ### Analyze your dark frame series and reject out-of-spec frames before WBPP integration
 
 [![Version](https://img.shields.io/badge/version-1.11.2-22d3ee?style=for-the-badge&labelColor=0f172a)](https://github.com/caelo-works/dark-frame-analyzer/releases/latest)
-[![PixInsight](https://img.shields.io/badge/PixInsight-%E2%89%A5%201.9.0-67e8f9?style=for-the-badge&labelColor=0f172a)](https://pixinsight.com/)
+[![PixInsight](https://img.shields.io/badge/PixInsight-%E2%89%A5%201.9.4-67e8f9?style=for-the-badge&labelColor=0f172a)](https://pixinsight.com/)
 [![Status](https://img.shields.io/badge/status-stable-34d399?style=for-the-badge&labelColor=0f172a)](https://pixinsight-scripts.caelo.works/en/scripts/dark-frame-analyzer)
 [![License](https://img.shields.io/badge/license-GPL--3.0-94a3b8?style=for-the-badge&labelColor=0f172a)](LICENSE)
 [![Website](https://img.shields.io/badge/%E2%86%92%20see%20all%20scripts-pixinsight--scripts.caelo.works-0f172a?style=for-the-badge&labelColor=22d3ee)](https://pixinsight-scripts.caelo.works/en)
@@ -72,8 +72,8 @@ side by side, in that folder, or the signature no longer applies. Then in
 PixInsight use **Script → Feature Scripts…**, click **Add** and select that
 folder. Alternatively, run it once via **Script → Execute Script File…**.
 
-> **Requires PixInsight 1.9.0 or newer** — Windows, macOS and Linux.
-> Tested up to PixInsight 1.9.5.
+> **Requires PixInsight 1.9.4 or newer** — Windows, macOS and Linux.
+> Tested with PixInsight 1.9.6.
 
 ## Getting started
 

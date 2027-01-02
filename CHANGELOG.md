@@ -6,6 +6,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- The script now runs on the V8 JavaScript engine of PixInsight. The
+  legacy engine it used until now will be removed in a future PixInsight
+  release. Measurements, detection and exports are unchanged.
+- **PixInsight 1.9.4 or newer is required** (1.9.0 before). Older versions
+  are no longer offered updates and keep the version they have.
+
+### Fixed
+- Pressing Return in a threshold field or in the file list no longer opens
+  the *Add files* dialog.
+
 ## [1.11.2] — 2027-01-01
 
 ### Changed
