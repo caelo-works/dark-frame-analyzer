@@ -13,21 +13,15 @@
 // option) any later version. See <https://www.gnu.org/licenses/gpl-3.0>.
 // ============================================================================
 
+#engine v8
+
 #feature-id    DarkFrameAnalyzer : CaeloWorks > DarkFrameAnalyzer
 #feature-info  Astrophotography dark series analysis for outlier detection \
                before WBPP integration. Computes median, MAD, hot pixels and \
                spatial uniformity, and flags out-of-spec frames.
 #feature-icon  @script_icons_dir/DarkFrameAnalyzer.svg
 
-#include <pjsr/Sizer.jsh>
-#include <pjsr/NumericControl.jsh>
-#include <pjsr/StdButton.jsh>
-#include <pjsr/StdIcon.jsh>
-#include <pjsr/FrameStyle.jsh>
-#include <pjsr/TextAlign.jsh>
-#include <pjsr/DataType.jsh>
-#include <pjsr/UndoFlag.jsh>
-#include <pjsr/StdCursor.jsh>
+CoreApplication.ensureMinimumVersion(1, 9, 4);
 
 #define VERSION "1.11.2"
 #define TITLE   "Dark Frame Analyzer"
@@ -430,7 +424,7 @@ function loadParamsFromSettings(params)
    // Overrides params with the values saved in a previous session.
    // Only keys known to DEFAULT_PARAMS are read.
    for (var key in DEFAULT_PARAMS) {
-      var v = Settings.read(SETTINGS_KEY_BASE + "/" + key, DataType_Double);
+      var v = Settings.read(SETTINGS_KEY_BASE + "/" + key, DataType.Double);
       if (Settings.lastReadOK && v !== null && isFinite(v))
          params[key] = v;
    }
@@ -439,19 +433,19 @@ function loadParamsFromSettings(params)
 function saveParamsToSettings(params)
 {
    for (var key in DEFAULT_PARAMS)
-      Settings.write(SETTINGS_KEY_BASE + "/" + key, DataType_Double, params[key]);
+      Settings.write(SETTINGS_KEY_BASE + "/" + key, DataType.Double, params[key]);
 }
 
 function loadLanguageSetting()
 {
-   var lang = Settings.read(SETTINGS_KEY_BASE + "/language", DataType_String);
+   var lang = Settings.read(SETTINGS_KEY_BASE + "/language", DataType.String);
    if (Settings.lastReadOK && lang && STRINGS[lang] !== undefined)
       gLanguage = lang;
 }
 
 function saveLanguageSetting()
 {
-   Settings.write(SETTINGS_KEY_BASE + "/language", DataType_String, gLanguage);
+   Settings.write(SETTINGS_KEY_BASE + "/language", DataType.String, gLanguage);
 }
 
 function tr(key)
@@ -789,7 +783,7 @@ function computeHistogramCounts(image)
             }
             // Keep the UI alive every few hundred rows
             if (y % 500 === 0)
-               processEvents();
+               CoreApplication.processEvents();
          }
       }
       catch (e2) {
@@ -1512,1129 +1506,1136 @@ function openInBrowser(url)
 // WBPP EXCLUSION LIST DIALOG
 // ============================================================================
 
-function ExclusionDialog(parentDialog, allMetrics)
+class ExclusionDialog extends Dialog
 {
-   this.__base__ = Dialog;
-   this.__base__();
-
-   var self = this;
-
-   this.parentDialog = parentDialog;
-   this.allMetrics = allMetrics;
-   this.movedPaths = [];        // files already moved to rejected/
-   this.includeWarnings = false;
-
-   this.helpLabel = new Label(this);
-   this.helpLabel.text = tr("excl.help");
-   this.helpLabel.wordWrapping = true;
-   this.helpLabel.useRichText = false;
-
-   this.includeWarningsCheck = new CheckBox(this);
-   this.includeWarningsCheck.text = tr("excl.inclWarn");
-   this.includeWarningsCheck.checked = false;
-   this.includeWarningsCheck.toolTip = tr("excl.inclWarn.tt");
-   this.includeWarningsCheck.onCheck = function(checked)
+   constructor(parentDialog, allMetrics)
    {
-      self.includeWarnings = checked;
-      self.refreshList();
-   };
+      super();
 
-   this.listTextBox = new TextBox(this);
-   this.listTextBox.readOnly = true;
-   this.listTextBox.setMinSize(700, 250);
+      // Return and Enter belong to the threshold fields and the lists: without
+      // this, they press the first push button of the dialog
+      this.autoDefaultButton = false;
 
-   this.countLabel = new Label(this);
-   this.countLabel.text = "";
+      var self = this;
 
-   this.exportTxtButton = new PushButton(this);
-   this.exportTxtButton.text = tr("excl.exportTxt");
-   this.exportTxtButton.icon = this.scaledResource(":/icons/document-text-export.png");
-   this.exportTxtButton.toolTip = tr("excl.exportTxt.tt");
-   this.exportTxtButton.onClick = function() { self.exportTxt(); };
+      this.parentDialog = parentDialog;
+      this.allMetrics = allMetrics;
+      this.movedPaths = [];        // files already moved to rejected/
+      this.includeWarnings = false;
 
-   this.moveButton = new PushButton(this);
-   this.moveButton.text = tr("excl.move");
-   this.moveButton.icon = this.scaledResource(":/icons/folder.png");
-   this.moveButton.toolTip = tr("excl.move.tt");
-   this.moveButton.onClick = function() { self.moveToRejected(); };
+      this.helpLabel = new Label(this);
+      this.helpLabel.text = tr("excl.help");
+      this.helpLabel.wordWrapping = true;
+      this.helpLabel.useRichText = false;
 
-   this.closeButton = new PushButton(this);
-   this.closeButton.text = tr("btn.close");
-   this.closeButton.icon = this.scaledResource(":/icons/close.png");
-   this.closeButton.onClick = function() { self.ok(); };
+      this.includeWarningsCheck = new CheckBox(this);
+      this.includeWarningsCheck.text = tr("excl.inclWarn");
+      this.includeWarningsCheck.checked = false;
+      this.includeWarningsCheck.toolTip = tr("excl.inclWarn.tt");
+      this.includeWarningsCheck.onCheck = function(checked)
+      {
+         self.includeWarnings = checked;
+         self.refreshList();
+      };
 
-   this.buttonsSizer = new HorizontalSizer();
-   this.buttonsSizer.spacing = 8;
-   this.buttonsSizer.add(this.exportTxtButton);
-   this.buttonsSizer.add(this.moveButton);
-   this.buttonsSizer.addStretch();
-   this.buttonsSizer.add(this.closeButton);
+      this.listTextBox = new TextBox(this);
+      this.listTextBox.readOnly = true;
+      this.listTextBox.setMinSize(700, 250);
 
-   this.sizer = new VerticalSizer();
-   this.sizer.margin = 8;
-   this.sizer.spacing = 8;
-   this.sizer.add(this.helpLabel);
-   this.sizer.add(this.includeWarningsCheck);
-   this.sizer.add(this.listTextBox, 100);
-   this.sizer.add(this.countLabel);
-   this.sizer.add(this.buttonsSizer);
+      this.countLabel = new Label(this);
+      this.countLabel.text = "";
 
-   this.windowTitle = TITLE + " — " + tr("excl.title");
-   this.adjustToContents();
+      this.exportTxtButton = new PushButton(this);
+      this.exportTxtButton.text = tr("excl.exportTxt");
+      this.exportTxtButton.icon = this.scaledResource(":/icons/document-text-export.png");
+      this.exportTxtButton.toolTip = tr("excl.exportTxt.tt");
+      this.exportTxtButton.onClick = function() { self.exportTxt(); };
 
-   this.refreshList();
-}
+      this.moveButton = new PushButton(this);
+      this.moveButton.text = tr("excl.move");
+      this.moveButton.icon = this.scaledResource(":/icons/folder.png");
+      this.moveButton.toolTip = tr("excl.move.tt");
+      this.moveButton.onClick = function() { self.moveToRejected(); };
 
-ExclusionDialog.prototype = new Dialog();
+      this.closeButton = new PushButton(this);
+      this.closeButton.text = tr("btn.close");
+      this.closeButton.icon = this.scaledResource(":/icons/close.png");
+      this.closeButton.onClick = function() { self.ok(); };
 
-ExclusionDialog.prototype.excludedMetrics = function()
-{
-   // Rejected darks (criticals + read errors) always, warnings on option.
-   // Files already moved are no longer listed.
-   var list = [];
-   for (var i = 0; i < this.allMetrics.length; ++i) {
-      var m = this.allMetrics[i];
-      if (this.movedPaths.indexOf(m.filepath) >= 0) continue;
-      if (m.severity === "critical")
-         list.push(m);
-      else if (this.includeWarnings && m.severity === "warning")
-         list.push(m);
+      this.buttonsSizer = new HorizontalSizer();
+      this.buttonsSizer.spacing = 8;
+      this.buttonsSizer.add(this.exportTxtButton);
+      this.buttonsSizer.add(this.moveButton);
+      this.buttonsSizer.addStretch();
+      this.buttonsSizer.add(this.closeButton);
+
+      this.sizer = new VerticalSizer();
+      this.sizer.margin = 8;
+      this.sizer.spacing = 8;
+      this.sizer.add(this.helpLabel);
+      this.sizer.add(this.includeWarningsCheck);
+      this.sizer.add(this.listTextBox, 100);
+      this.sizer.add(this.countLabel);
+      this.sizer.add(this.buttonsSizer);
+
+      this.windowTitle = TITLE + " — " + tr("excl.title");
+      this.adjustToContents();
+
+      this.refreshList();
    }
-   return list;
-};
 
-ExclusionDialog.prototype.refreshList = function()
-{
-   var list = this.excludedMetrics();
-   var paths = [];
-   for (var i = 0; i < list.length; ++i)
-      paths.push(list[i].filepath);
-
-   this.listTextBox.text = paths.join("\n");
-   this.countLabel.text = tr("excl.count", list.length) +
-      (this.movedPaths.length > 0 ?
-         tr("excl.movedCount", this.movedPaths.length) : "");
-
-   this.exportTxtButton.enabled = list.length > 0;
-   this.moveButton.enabled = list.length > 0;
-};
-
-ExclusionDialog.prototype.exportTxt = function()
-{
-   var list = this.excludedMetrics();
-   if (list.length === 0) return;
-
-   var sfd = new SaveFileDialog();
-   sfd.caption = tr("excl.exportCaption");
-   sfd.filters = [[tr("txt.filter"), "*.txt"], [tr("filter.all"), "*"]];
-   sfd.overwritePrompt = true;
-
-   var first = list[0].filepath;
-   sfd.initialPath = File.extractDrive(first) + File.extractDirectory(first) +
-      "/darks_exclusions.txt";
-
-   if (!sfd.execute()) return;
-
-   var path = sfd.fileName;
-   if (File.extractExtension(path).length === 0)
-      path += ".txt";
-
-   var paths = [];
-   for (var i = 0; i < list.length; ++i)
-      paths.push(list[i].filepath);
-
-   try {
-      writeTextFileCompat(path, paths.join("\n") + "\n");
-      console.noteln(tr("excl.exportDoneLog", path));
-      (new MessageBox(tr("excl.exportDone", path),
-         TITLE, StdIcon_Information, StdButton_Ok)).execute();
+   excludedMetrics()
+   {
+      // Rejected darks (criticals + read errors) always, warnings on option.
+      // Files already moved are no longer listed.
+      var list = [];
+      for (var i = 0; i < this.allMetrics.length; ++i) {
+         var m = this.allMetrics[i];
+         if (this.movedPaths.indexOf(m.filepath) >= 0) continue;
+         if (m.severity === "critical")
+            list.push(m);
+         else if (this.includeWarnings && m.severity === "warning")
+            list.push(m);
+      }
+      return list;
    }
-   catch (e) {
-      (new MessageBox(tr("excl.exportFail", e.message),
-         TITLE, StdIcon_Error, StdButton_Ok)).execute();
+
+   refreshList()
+   {
+      var list = this.excludedMetrics();
+      var paths = [];
+      for (var i = 0; i < list.length; ++i)
+         paths.push(list[i].filepath);
+
+      this.listTextBox.text = paths.join("\n");
+      this.countLabel.text = tr("excl.count", list.length) +
+         (this.movedPaths.length > 0 ?
+            tr("excl.movedCount", this.movedPaths.length) : "");
+
+      this.exportTxtButton.enabled = list.length > 0;
+      this.moveButton.enabled = list.length > 0;
    }
-};
 
-ExclusionDialog.prototype.moveToRejected = function()
-{
-   var list = this.excludedMetrics();
-   if (list.length === 0) return;
+   exportTxt()
+   {
+      var list = this.excludedMetrics();
+      if (list.length === 0) return;
 
-   var answer = (new MessageBox(tr("excl.confirmMove", list.length),
-      TITLE, StdIcon_Question, StdButton_Yes, StdButton_No)).execute();
-   if (answer !== StdButton_Yes)
-      return;
+      var sfd = new SaveFileDialog();
+      sfd.caption = tr("excl.exportCaption");
+      sfd.filters = [[tr("txt.filter"), "*.txt"], [tr("filter.all"), "*"]];
+      sfd.overwritePrompt = true;
 
-   var moved = 0;
-   var failed = [];
+      var first = list[0].filepath;
+      sfd.initialPath = File.extractDrive(first) + File.extractDirectory(first) +
+         "/darks_exclusions.txt";
 
-   for (var i = 0; i < list.length; ++i) {
-      var m = list[i];
+      if (!sfd.execute()) return;
+
+      var path = sfd.fileName;
+      if (File.extractExtension(path).length === 0)
+         path += ".txt";
+
+      var paths = [];
+      for (var i = 0; i < list.length; ++i)
+         paths.push(list[i].filepath);
+
       try {
-         var dir = File.extractDrive(m.filepath) + File.extractDirectory(m.filepath);
-         var rejDir = dir + "/rejected";
-         if (!File.directoryExists(rejDir))
-            File.createDirectory(rejDir);
-
-         var target = rejDir + "/" + m.filename;
-         if (File.exists(target))
-            throw new Error(tr("excl.exists"));
-
-         File.move(m.filepath, target);
-         this.movedPaths.push(m.filepath);
-         moved++;
-         console.noteln(tr("excl.movedLog", m.filename, target));
-
-         // Remove the file from the main dialog's list
-         this.parentDialog.removeFileByPath(m.filepath);
+         writeTextFileCompat(path, paths.join("\n") + "\n");
+         console.noteln(tr("excl.exportDoneLog", path));
+         (new MessageBox(tr("excl.exportDone", path),
+            TITLE, StdIcon.Information, StdButton.Ok)).execute();
       }
       catch (e) {
-         failed.push(m.filename + " : " + e.message);
+         (new MessageBox(tr("excl.exportFail", e.message),
+            TITLE, StdIcon.Error, StdButton.Ok)).execute();
       }
    }
 
-   this.refreshList();
+   moveToRejected()
+   {
+      var list = this.excludedMetrics();
+      if (list.length === 0) return;
 
-   var report = tr("excl.moveReport", moved);
-   if (failed.length > 0)
-      report += tr("excl.moveFailures", failed.length, failed.join("\n"));
-   (new MessageBox(report, TITLE,
-      failed.length > 0 ? StdIcon_Warning : StdIcon_Information,
-      StdButton_Ok)).execute();
-};
+      var answer = (new MessageBox(tr("excl.confirmMove", list.length),
+         TITLE, StdIcon.Question, StdButton.Yes, StdButton.No)).execute();
+      if (answer !== StdButton.Yes)
+         return;
+
+      var moved = 0;
+      var failed = [];
+
+      for (var i = 0; i < list.length; ++i) {
+         var m = list[i];
+         try {
+            var dir = File.extractDrive(m.filepath) + File.extractDirectory(m.filepath);
+            var rejDir = dir + "/rejected";
+            if (!File.directoryExists(rejDir))
+               File.createDirectory(rejDir);
+
+            var target = rejDir + "/" + m.filename;
+            if (File.exists(target))
+               throw new Error(tr("excl.exists"));
+
+            File.move(m.filepath, target);
+            this.movedPaths.push(m.filepath);
+            moved++;
+            console.noteln(tr("excl.movedLog", m.filename, target));
+
+            // Remove the file from the main dialog's list
+            this.parentDialog.removeFileByPath(m.filepath);
+         }
+         catch (e) {
+            failed.push(m.filename + " : " + e.message);
+         }
+      }
+
+      this.refreshList();
+
+      var report = tr("excl.moveReport", moved);
+      if (failed.length > 0)
+         report += tr("excl.moveFailures", failed.length, failed.join("\n"));
+      (new MessageBox(report, TITLE,
+         failed.length > 0 ? StdIcon.Warning : StdIcon.Information,
+         StdButton.Ok)).execute();
+   }
+}
 
 
 // ============================================================================
 // MAIN DIALOG
 // ============================================================================
 
-function DarkAnalyzerDialog()
+class DarkAnalyzerDialog extends Dialog
 {
-   this.__base__ = Dialog;
-   this.__base__();
-
-   var self = this;
-
-   // Working copy of the current parameters: defaults, then the values
-   // saved from the previous session
-   this.params = {};
-   for (var key in DEFAULT_PARAMS)
-      this.params[key] = DEFAULT_PARAMS[key];
-   loadParamsFromSettings(this.params);
-
-   // Data
-   this.filePaths = [];
-   this.allMetrics = [];
-   this.refs = null;
-   this.busy = false;  // analysis in progress (locks the GUI)
-
-   // -----------------------------------------------------------------------
-   // Header: emblem + title + CaeloWorks link
-   // -----------------------------------------------------------------------
-   this.emblem = this.makeEmblem();
-
-   this.titleLabel = new Label(this);
-   this.titleLabel.text = TITLE;
-   var titleFont = this.titleLabel.font;
-   titleFont.bold = true;
-   titleFont.pointSize = Math.round(this.font.pointSize * 1.7);
-   this.titleLabel.font = titleFont;
-
-   this.bylineLabel = new Label(this);
-   this.bylineLabel.useRichText = true;
-   this.bylineLabel.text = "by <span style=\"color:#5a8fd0; text-decoration:underline;\">CaeloWorks</span> · v" + VERSION;
-   this.bylineLabel.textAlignment = TextAlign_Left | TextAlign_VertCenter;
-   // toolTip is assigned by applyLanguage(): it carries the URL, which
-   // follows the language of the interface
-   this.bylineLabel.onMousePress = function()
+   constructor()
    {
-      openInBrowser(productPageUrl());
-   };
-   try { this.bylineLabel.cursor = new Cursor(StdCursor_PointingHand); } catch (e) {}
+      super();
 
-   this.titleColumn = new VerticalSizer();
-   this.titleColumn.add(this.titleLabel);
-   this.titleColumn.add(this.bylineLabel);
+      // Return and Enter belong to the threshold fields and the lists: without
+      // this, they press the first push button of the dialog
+      this.autoDefaultButton = false;
 
-   this.headerSizer = new HorizontalSizer();
-   this.headerSizer.spacing = 10;
-   if (this.emblem != null)
-      this.headerSizer.add(this.emblem);
-   this.headerSizer.add(this.titleColumn);
-   this.headerSizer.addStretch();
+      var self = this;
 
-   // -----------------------------------------------------------------------
-   // Top row (help text + language selector)
-   // -----------------------------------------------------------------------
-   this.helpLabel = new Label(this);
-   this.helpLabel.useRichText = false;
+      // Working copy of the current parameters: defaults, then the values
+      // saved from the previous session
+      this.params = {};
+      for (var key in DEFAULT_PARAMS)
+         this.params[key] = DEFAULT_PARAMS[key];
+      loadParamsFromSettings(this.params);
 
-   this.langLabel = new Label(this);
-   this.langLabel.textAlignment = TextAlign_Right | TextAlign_VertCenter;
+      // Data
+      this.filePaths = [];
+      this.allMetrics = [];
+      this.refs = null;
+      this.busy = false;  // analysis in progress (locks the GUI)
 
-   this.langCombo = new ComboBox(this);
-   for (var li = 0; li < LANG_NAMES.length; ++li)
-      this.langCombo.addItem(LANG_NAMES[li]);
-   this.langCombo.currentItem = Math.max(0, LANG_CODES.indexOf(gLanguage));
-   this.langCombo.onItemSelected = function(index)
-   {
-      gLanguage = LANG_CODES[index];
-      saveLanguageSetting();
-      // Static texts update immediately; already computed content
-      // (table rows, summary) refreshes on the next analysis
-      self.applyLanguage();
-   };
+      // -----------------------------------------------------------------------
+      // Header: emblem + title + CaeloWorks link
+      // -----------------------------------------------------------------------
+      this.emblem = this.makeEmblem();
 
-   this.topSizer = new HorizontalSizer();
-   this.topSizer.spacing = 6;
-   this.topSizer.add(this.helpLabel);
-   this.topSizer.addStretch();
-   this.topSizer.add(this.langLabel);
-   this.topSizer.add(this.langCombo);
+      this.titleLabel = new Label(this);
+      this.titleLabel.text = TITLE;
+      var titleFont = this.titleLabel.font;
+      titleFont.bold = true;
+      titleFont.pointSize = Math.round(this.font.pointSize * 1.7);
+      this.titleLabel.font = titleFont;
 
-   // -----------------------------------------------------------------------
-   // Single TreeBox (files + results)
-   // -----------------------------------------------------------------------
-   this.fileTreeBox = new TreeBox(this);
-   this.fileTreeBox.alternateRowColor = true;
-   this.fileTreeBox.headerVisible = true;
-   this.fileTreeBox.headerSorting = true;
-   this.fileTreeBox.multipleSelection = true;
-   // Never show a horizontal scrollbar: the File column is sized to fill the
-   // exact remaining width (see fitFileColumn), and any rounding overflow is
-   // clipped rather than scrolled.
-   this.fileTreeBox.horizontalScrollBarVisible = false;
-   this.fileTreeBox.sort(1, false);
-   // Hidden column COL_PATH holds the full file path: it is the unique
-   // row identifier. Sorts (automatic or via headers) reorder the rows,
-   // so rows are never accessed by index.
-   this.fileTreeBox.numberOfColumns = NUM_COLS + 1;  // +1 for the spacer column
-   this.fileTreeBox.setHeaderText(COL_PATH, "");
-   this.fileTreeBox.setHeaderText(COL_SPACER, "");   // empty flexible-space column
+      this.bylineLabel = new Label(this);
+      this.bylineLabel.useRichText = true;
+      this.bylineLabel.text = "by <span style=\"color:#5a8fd0; text-decoration:underline;\">CaeloWorks</span> · v" + VERSION;
+      this.bylineLabel.textAlignment = TextAlignment.Left | TextAlignment.VertCenter;
+      // toolTip is assigned by applyLanguage(): it carries the URL, which
+      // follows the language of the interface
+      this.bylineLabel.onMousePress = function()
+      {
+         openInBrowser(productPageUrl());
+      };
+      try { this.bylineLabel.cursor = new Cursor(StdCursor.PointingHand); } catch (e) {}
 
-   this.fileTreeBox.setColumnWidth(0, 50);
-   this.fileTreeBox.setColumnWidth(1, 330);
-   this.fileTreeBox.setColumnWidth(2, 60);
-   this.fileTreeBox.setColumnWidth(3, 70);
-   this.fileTreeBox.setColumnWidth(4, 60);
-   this.fileTreeBox.setColumnWidth(5, 60);
-   this.fileTreeBox.setColumnWidth(6, 50);
-   this.fileTreeBox.setColumnWidth(COL_DELTA, 70);
-   this.fileTreeBox.setColumnWidth(COL_STATE, 90);
-   this.fileTreeBox.setColumnWidth(COL_PATH, 0);
-   if (typeof this.fileTreeBox.hideColumn === "function")
-      this.fileTreeBox.hideColumn(COL_PATH);
-   this.fileTreeBox.setMinSize(800, 300);
-   // Keep the File column absorbing the free width on window resize. The
-   // handler is duplicated on the dialog because some PixInsight versions do
-   // not forward onResize from the TreeBox itself.
-   this.fileTreeBox.onResize = function() { self.fitFileColumn(); };
-   this.onResize = function() { self.fitFileColumn(); };
+      this.titleColumn = new VerticalSizer();
+      this.titleColumn.add(this.titleLabel);
+      this.titleColumn.add(this.bylineLabel);
 
-   // -----------------------------------------------------------------------
-   // File buttons
-   // -----------------------------------------------------------------------
-   this.addFilesButton = new PushButton(this);
-   this.addFilesButton.icon = this.scaledResource(":/icons/add.png");
-   this.addFilesButton.onClick = function()
-   {
-      var ofd = new OpenFileDialog();
-      ofd.multipleSelections = true;
-      ofd.caption = tr("dlg.selectFiles");
-      ofd.filters = [
-         [tr("dlg.darkFilter"), "*.fits", "*.fit", "*.fts", "*.xisf"],
-         [tr("dlg.fitsFilter"), "*.fits", "*.fit", "*.fts"],
-         [tr("dlg.xisfFilter"), "*.xisf"]
-      ];
-      if (ofd.execute()) {
-         for (var i = 0; i < ofd.fileNames.length; ++i)
-            self.addFile(ofd.fileNames[i]);
-      }
-   };
+      this.headerSizer = new HorizontalSizer();
+      this.headerSizer.spacing = 10;
+      if (this.emblem != null)
+         this.headerSizer.add(this.emblem);
+      this.headerSizer.add(this.titleColumn);
+      this.headerSizer.addStretch();
 
-   this.addDirButton = new PushButton(this);
-   this.addDirButton.icon = this.scaledResource(":/icons/folder.png");
-   this.addDirButton.onClick = function()
-   {
-      var gdd = new GetDirectoryDialog();
-      gdd.caption = tr("dlg.selectDir");
-      if (gdd.execute()) {
-         var dir = gdd.directory;
-         var search = new FileFind();
-         var extensions = [".fits", ".fit", ".fts", ".xisf", ".FITS", ".FIT", ".FTS", ".XISF"];
-         for (var e = 0; e < extensions.length; ++e) {
-            if (search.begin(dir + "/*" + extensions[e])) {
-               do {
-                  if (!search.isDirectory)
-                     self.addFile(dir + "/" + search.name);
-               } while (search.next());
-            }
+      // -----------------------------------------------------------------------
+      // Top row (help text + language selector)
+      // -----------------------------------------------------------------------
+      this.helpLabel = new Label(this);
+      this.helpLabel.useRichText = false;
+
+      this.langLabel = new Label(this);
+      this.langLabel.textAlignment = TextAlignment.Right | TextAlignment.VertCenter;
+
+      this.langCombo = new ComboBox(this);
+      for (var li = 0; li < LANG_NAMES.length; ++li)
+         this.langCombo.addItem(LANG_NAMES[li]);
+      this.langCombo.currentItem = Math.max(0, LANG_CODES.indexOf(gLanguage));
+      this.langCombo.onItemSelected = function(index)
+      {
+         gLanguage = LANG_CODES[index];
+         saveLanguageSetting();
+         // Static texts update immediately; already computed content
+         // (table rows, summary) refreshes on the next analysis
+         self.applyLanguage();
+      };
+
+      this.topSizer = new HorizontalSizer();
+      this.topSizer.spacing = 6;
+      this.topSizer.add(this.helpLabel);
+      this.topSizer.addStretch();
+      this.topSizer.add(this.langLabel);
+      this.topSizer.add(this.langCombo);
+
+      // -----------------------------------------------------------------------
+      // Single TreeBox (files + results)
+      // -----------------------------------------------------------------------
+      this.fileTreeBox = new TreeBox(this);
+      this.fileTreeBox.alternateRowColor = true;
+      this.fileTreeBox.headerVisible = true;
+      this.fileTreeBox.headerSorting = true;
+      this.fileTreeBox.multipleSelection = true;
+      // Never show a horizontal scrollbar: the File column is sized to fill the
+      // exact remaining width (see fitFileColumn), and any rounding overflow is
+      // clipped rather than scrolled. TreeBox has no property for this on the
+      // V8 engine, hence the style sheet.
+      this.fileTreeBox.styleSheet = "QScrollBar:horizontal { height: 0px; }";
+      this.fileTreeBox.sort(1, false);
+      // Hidden column COL_PATH holds the full file path: it is the unique
+      // row identifier. Sorts (automatic or via headers) reorder the rows,
+      // so rows are never accessed by index.
+      this.fileTreeBox.numberOfColumns = NUM_COLS + 1;  // +1 for the spacer column
+      this.fileTreeBox.setHeaderText(COL_PATH, "");
+      this.fileTreeBox.setHeaderText(COL_SPACER, "");   // empty flexible-space column
+
+      this.fileTreeBox.setColumnWidth(0, 50);
+      this.fileTreeBox.setColumnWidth(1, 330);
+      this.fileTreeBox.setColumnWidth(2, 60);
+      this.fileTreeBox.setColumnWidth(3, 70);
+      this.fileTreeBox.setColumnWidth(4, 60);
+      this.fileTreeBox.setColumnWidth(5, 60);
+      this.fileTreeBox.setColumnWidth(6, 50);
+      this.fileTreeBox.setColumnWidth(COL_DELTA, 70);
+      this.fileTreeBox.setColumnWidth(COL_STATE, 90);
+      this.fileTreeBox.setColumnWidth(COL_PATH, 0);
+      if (typeof this.fileTreeBox.hideColumn === "function")
+         this.fileTreeBox.hideColumn(COL_PATH);
+      this.fileTreeBox.setMinSize(800, 300);
+      // Keep the File column absorbing the free width on window resize. The
+      // handler is duplicated on the dialog because some PixInsight versions do
+      // not forward onResize from the TreeBox itself.
+      this.fileTreeBox.onResize = function() { self.fitFileColumn(); };
+      this.onResize = function() { self.fitFileColumn(); };
+
+      // -----------------------------------------------------------------------
+      // File buttons
+      // -----------------------------------------------------------------------
+      this.addFilesButton = new PushButton(this);
+      this.addFilesButton.icon = this.scaledResource(":/icons/add.png");
+      this.addFilesButton.onClick = function()
+      {
+         var ofd = new OpenFileDialog();
+         ofd.multipleSelections = true;
+         ofd.caption = tr("dlg.selectFiles");
+         ofd.filters = [
+            [tr("dlg.darkFilter"), "*.fits", "*.fit", "*.fts", "*.xisf"],
+            [tr("dlg.fitsFilter"), "*.fits", "*.fit", "*.fts"],
+            [tr("dlg.xisfFilter"), "*.xisf"]
+         ];
+         if (ofd.execute()) {
+            for (var i = 0; i < ofd.fileNames.length; ++i)
+               self.addFile(ofd.fileNames[i]);
          }
-      }
-   };
+      };
 
-   this.removeButton = new PushButton(this);
-   this.removeButton.icon = this.scaledResource(":/icons/remove.png");
-   this.removeButton.onClick = function()
-   {
-      // Remove the selected rows (walking backwards). The file is found
-      // by its path (hidden column), not by row index: after a sort the
-      // two no longer match.
-      for (var i = self.fileTreeBox.numberOfChildren - 1; i >= 0; --i) {
-         var node = self.fileTreeBox.child(i);
-         if (node.selected) {
-            var path = node.text(COL_PATH);
-            for (var j = 0; j < self.filePaths.length; ++j) {
-               if (self.filePaths[j] === path) {
-                  self.filePaths.splice(j, 1);
-                  break;
+      this.addDirButton = new PushButton(this);
+      this.addDirButton.icon = this.scaledResource(":/icons/folder.png");
+      this.addDirButton.onClick = function()
+      {
+         var gdd = new GetDirectoryDialog();
+         gdd.caption = tr("dlg.selectDir");
+         if (gdd.execute()) {
+            var dir = gdd.directory;
+            var search = new FileFind();
+            var extensions = [".fits", ".fit", ".fts", ".xisf", ".FITS", ".FIT", ".FTS", ".XISF"];
+            for (var e = 0; e < extensions.length; ++e) {
+               if (search.begin(dir + "/*" + extensions[e])) {
+                  do {
+                     if (!search.isDirectory)
+                        self.addFile(dir + "/" + search.name);
+                  } while (search.next());
                }
             }
-            self.fileTreeBox.remove(i);
          }
-      }
-      self.renumberRows();
-   };
+      };
 
-   this.clearButton = new PushButton(this);
-   this.clearButton.icon = this.scaledResource(":/icons/delete.png");
-   this.clearButton.onClick = function()
-   {
-      self.filePaths = [];
-      self.fileTreeBox.clear();
-      self.allMetrics = [];
-      self.refs = null;
-      self.summaryLabel.text = "";
-      self.exportCsvButton.enabled = false;
-      self.exclusionsButton.enabled = false;
-   };
-
-   this.fileButtonsSizer = new HorizontalSizer();
-   this.fileButtonsSizer.spacing = 6;
-   this.fileButtonsSizer.add(this.addFilesButton);
-   this.fileButtonsSizer.add(this.addDirButton);
-   this.fileButtonsSizer.addStretch();
-   this.fileButtonsSizer.add(this.removeButton);
-   this.fileButtonsSizer.add(this.clearButton);
-
-   // Files group box
-   this.filesGroupBox = new GroupBox(this);
-   this.filesGroupBox.sizer = new VerticalSizer();
-   this.filesGroupBox.sizer.margin = 6;
-   this.filesGroupBox.sizer.spacing = 6;
-   this.filesGroupBox.sizer.add(this.fileTreeBox);
-   this.filesGroupBox.sizer.add(this.fileButtonsSizer);
-
-   // -----------------------------------------------------------------------
-   // Analysis parameters — one group per metric
-   // -----------------------------------------------------------------------
-
-   // --- Temperature ---
-   this.tempDevControl = this.createNumericControl(
-      0.1, 2.0, this.params.tempDeviationMax, 2);
-   this.tempHint = new Label(this);
-   this.tempHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
-
-   this.tempGroup = new GroupBox(this);
-   this.tempGroup.sizer = new VerticalSizer();
-   this.tempGroup.sizer.margin = 6;
-   this.tempGroup.sizer.spacing = 4;
-   this.tempGroup.sizer.add(this.tempHint);
-   this.tempGroup.sizer.add(this.tempDevControl);
-
-   // --- Median ---
-   this.sigmaMedianControl = this.createNumericControl(
-      0.5, 5.0, this.params.outlierSigmaMedian, 1);
-   this.medDevWarnControl = this.createNumericControl(
-      10, 256, this.params.medianAbsDeviationWarn, 0);
-   this.medDevCritControl = this.createNumericControl(
-      20, 512, this.params.medianAbsDeviationCrit, 0);
-   this.medianHint = new Label(this);
-   this.medianHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
-
-   this.medianGroup = new GroupBox(this);
-   this.medianGroup.sizer = new VerticalSizer();
-   this.medianGroup.sizer.margin = 6;
-   this.medianGroup.sizer.spacing = 4;
-   this.medianGroup.sizer.add(this.medianHint);
-   this.medianGroup.sizer.add(this.sigmaMedianControl);
-   this.medianGroup.sizer.add(this.medDevWarnControl);
-   this.medianGroup.sizer.add(this.medDevCritControl);
-
-   // --- Noise ---
-   this.sigmaMadControl = this.createNumericControl(
-      0.5, 5.0, this.params.outlierSigmaMad, 1);
-   this.madDevWarnControl = this.createNumericControl(
-      5, 100, this.params.madAbsDeviationWarn, 0);
-   this.bruitHint = new Label(this);
-   this.bruitHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
-
-   this.bruitGroup = new GroupBox(this);
-   this.bruitGroup.sizer = new VerticalSizer();
-   this.bruitGroup.sizer.margin = 6;
-   this.bruitGroup.sizer.spacing = 4;
-   this.bruitGroup.sizer.add(this.bruitHint);
-   this.bruitGroup.sizer.add(this.sigmaMadControl);
-   this.bruitGroup.sizer.add(this.madDevWarnControl);
-
-   // --- Hot pixels ---
-   this.sigmaHotpxControl = this.createNumericControl(
-      0.5, 5.0, this.params.outlierSigmaHotpx, 1);
-   this.hotPxThreshControl = this.createNumericControl(
-      500, 10000, this.params.hotPixelThresholdADU, 0);
-   this.hotpxHint = new Label(this);
-   this.hotpxHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
-
-   this.hotpxGroup = new GroupBox(this);
-   this.hotpxGroup.sizer = new VerticalSizer();
-   this.hotpxGroup.sizer.margin = 6;
-   this.hotpxGroup.sizer.spacing = 4;
-   this.hotpxGroup.sizer.add(this.hotpxHint);
-   this.hotpxGroup.sizer.add(this.sigmaHotpxControl);
-   this.hotpxGroup.sizer.add(this.hotPxThreshControl);
-
-   // --- Saturation ---
-   this.satPxMaxControl = this.createNumericControl(
-      10, 5000, this.params.saturatedPixelsMax, 0);
-   this.satHint = new Label(this);
-   this.satHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
-
-   this.satGroup = new GroupBox(this);
-   this.satGroup.sizer = new VerticalSizer();
-   this.satGroup.sizer.margin = 6;
-   this.satGroup.sizer.spacing = 4;
-   this.satGroup.sizer.add(this.satHint);
-   this.satGroup.sizer.add(this.satPxMaxControl);
-
-   // --- Uniformity ---
-   this.sigmaUnifControl = this.createNumericControl(
-      0.5, 5.0, this.params.outlierSigmaUniformity, 1);
-   this.unifDeltaMaxControl = this.createNumericControl(
-      20, 1000, this.params.uniformityDeltaMax, 0);
-   this.unifHint = new Label(this);
-   this.unifHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
-
-   this.unifGroup = new GroupBox(this);
-   this.unifGroup.sizer = new VerticalSizer();
-   this.unifGroup.sizer.margin = 6;
-   this.unifGroup.sizer.spacing = 4;
-   this.unifGroup.sizer.add(this.unifHint);
-   this.unifGroup.sizer.add(this.sigmaUnifControl);
-   this.unifGroup.sizer.add(this.unifDeltaMaxControl);
-
-   // --- Two-column layout ---
-   this.paramsCol1 = new VerticalSizer();
-   this.paramsCol1.spacing = 6;
-   this.paramsCol1.add(this.tempGroup);
-   this.paramsCol1.add(this.medianGroup);
-   this.paramsCol1.add(this.unifGroup);
-
-   this.paramsCol2 = new VerticalSizer();
-   this.paramsCol2.spacing = 6;
-   this.paramsCol2.add(this.bruitGroup);
-   this.paramsCol2.add(this.hotpxGroup);
-   this.paramsCol2.add(this.satGroup);
-
-   this.defaultsButton = new PushButton(this);
-   this.defaultsButton.icon = this.scaledResource(":/icons/undo.png");
-   this.defaultsButton.onClick = function() { self.resetParamsToDefaults(); };
-
-   this.paramsColumnsSizer = new HorizontalSizer();
-   this.paramsColumnsSizer.spacing = 8;
-   this.paramsColumnsSizer.add(this.paramsCol1);
-   this.paramsColumnsSizer.add(this.paramsCol2);
-
-   this.defaultsSizer = new HorizontalSizer();
-   this.defaultsSizer.addStretch();
-   this.defaultsSizer.add(this.defaultsButton);
-
-   this.paramsGroupBox = new GroupBox(this);
-   this.paramsGroupBox.sizer = new VerticalSizer();
-   this.paramsGroupBox.sizer.margin = 6;
-   this.paramsGroupBox.sizer.spacing = 6;
-   this.paramsGroupBox.sizer.add(this.paramsColumnsSizer);
-   this.paramsGroupBox.sizer.add(this.defaultsSizer);
-
-   // -----------------------------------------------------------------------
-   // Summary
-   // -----------------------------------------------------------------------
-   this.summaryLabel = new Label(this);
-   this.summaryLabel.text = "";
-   this.summaryLabel.useRichText = true;
-   this.summaryLabel.textAlignment = TextAlign_Center;
-   this.summaryLabel.styleSheet = "QLabel { font-size: 14pt; }";
-
-   // -----------------------------------------------------------------------
-   // Action buttons
-   // -----------------------------------------------------------------------
-   this.analyzeButton = new PushButton(this);
-   this.analyzeButton.icon = this.scaledResource(":/icons/gears.png");
-   this.analyzeButton.onClick = function() { self.runAnalysis(); };
-
-   this.exportCsvButton = new PushButton(this);
-   this.exportCsvButton.icon = this.scaledResource(":/icons/document-csv.png");
-   this.exportCsvButton.enabled = false;  // enabled after an analysis
-   this.exportCsvButton.onClick = function() { self.exportCsv(); };
-
-   this.exclusionsButton = new PushButton(this);
-   this.exclusionsButton.icon = this.scaledResource(":/icons/window-export.png");
-   this.exclusionsButton.enabled = false;  // enabled after an analysis
-   this.exclusionsButton.onClick = function() { self.showExclusions(); };
-
-   // Abort button: active only while an analysis is running. It sets a flag
-   // that the analysis loop reads at the top of each iteration to break
-   // cleanly, keeping the frames already measured.
-   this.cancelRunButton = new PushButton(this);
-   this.cancelRunButton.icon = this.scaledResource(":/icons/cancel.png");
-   this.cancelRunButton.enabled = false;  // only enabled while busy
-   this.cancelRunButton.onClick = function() { self.abortRequested = true; };
-
-   this.closeButton = new PushButton(this);
-   this.closeButton.icon = this.scaledResource(":/icons/close.png");
-   this.closeButton.onClick = function() { self.cancel(); };
-
-   this.actionButtonsSizer = new HorizontalSizer();
-   this.actionButtonsSizer.spacing = 8;
-   this.actionButtonsSizer.addStretch();
-   this.actionButtonsSizer.add(this.analyzeButton);
-   this.actionButtonsSizer.add(this.cancelRunButton);
-   this.actionButtonsSizer.add(this.exportCsvButton);
-   this.actionButtonsSizer.add(this.exclusionsButton);
-   this.actionButtonsSizer.add(this.closeButton);
-   this.actionButtonsSizer.addStretch();
-
-   // -----------------------------------------------------------------------
-   // Main layout
-   // -----------------------------------------------------------------------
-   this.sizer = new VerticalSizer();
-   this.sizer.margin = 8;
-   this.sizer.spacing = 8;
-   this.sizer.add(this.headerSizer);
-   this.sizer.add(this.topSizer);
-   this.sizer.add(this.filesGroupBox, 100);  // stretch
-   this.sizer.add(this.paramsGroupBox);
-   this.sizer.add(this.summaryLabel);
-   this.sizer.add(this.actionButtonsSizer);
-
-   // Apply all translatable texts for the current language
-   this.applyLanguage();
-
-   this.windowTitle = TITLE;
-   this.setMinSize(850, 650);
-   this.adjustToContents();
-}
-
-DarkAnalyzerDialog.prototype = new Dialog();
-
-
-// ============================================================================
-// DIALOG METHODS
-// ============================================================================
-
-DarkAnalyzerDialog.prototype.makeEmblem = function()
-{
-   // Script icon painted at the top of the dialog. Looked up next to the
-   // script (repo checkout, update-repository install) and in the installed
-   // icon directory (#feature-icon location); a bare manual install has
-   // neither and the header simply shows no emblem.
-   var here = File.extractDrive(#__FILE__) + File.extractDirectory(#__FILE__);
-   // Four levels up from src/scripts/CaeloWorks/DarkFrameAnalyzer/ is the
-   // PixInsight installation root
-   var candidates = [
-      here + "/DarkFrameAnalyzer.svg",
-      here + "/../../../../rsc/icons/script/DarkFrameAnalyzer/DarkFrameAnalyzer.svg"
-   ];
-   // Emblem size in physical pixels, so the icon follows the UI scaling
-   // of high-density displays like every other control
-   var px = (typeof this.logicalPixelsToPhysical == "function") ?
-      this.logicalPixelsToPhysical(44) : 44;
-   var bmp = null;
-   for (var i = 0; i < candidates.length && bmp == null; ++i) {
-      try {
-         if (File.exists(candidates[i])) {
-            var b = new Bitmap(candidates[i]);
-            bmp = (typeof b.scaledTo == "function") ? b.scaledTo(px, px) : b;
+      this.removeButton = new PushButton(this);
+      this.removeButton.icon = this.scaledResource(":/icons/remove.png");
+      this.removeButton.onClick = function()
+      {
+         // Remove the selected rows (walking backwards). The file is found
+         // by its path (hidden column), not by row index: after a sort the
+         // two no longer match.
+         for (var i = self.fileTreeBox.numberOfChildren - 1; i >= 0; --i) {
+            var node = self.fileTreeBox.child(i);
+            if (node.selected) {
+               var path = node.text(COL_PATH);
+               for (var j = 0; j < self.filePaths.length; ++j) {
+                  if (self.filePaths[j] === path) {
+                     self.filePaths.splice(j, 1);
+                     break;
+                  }
+               }
+               self.fileTreeBox.remove(i);
+            }
          }
-      }
-      catch (e) { bmp = null; }
+         self.renumberRows();
+      };
+
+      this.clearButton = new PushButton(this);
+      this.clearButton.icon = this.scaledResource(":/icons/delete.png");
+      this.clearButton.onClick = function()
+      {
+         self.filePaths = [];
+         self.fileTreeBox.clear();
+         self.allMetrics = [];
+         self.refs = null;
+         self.summaryLabel.text = "";
+         self.exportCsvButton.enabled = false;
+         self.exclusionsButton.enabled = false;
+      };
+
+      this.fileButtonsSizer = new HorizontalSizer();
+      this.fileButtonsSizer.spacing = 6;
+      this.fileButtonsSizer.add(this.addFilesButton);
+      this.fileButtonsSizer.add(this.addDirButton);
+      this.fileButtonsSizer.addStretch();
+      this.fileButtonsSizer.add(this.removeButton);
+      this.fileButtonsSizer.add(this.clearButton);
+
+      // Files group box
+      this.filesGroupBox = new GroupBox(this);
+      this.filesGroupBox.sizer = new VerticalSizer();
+      this.filesGroupBox.sizer.margin = 6;
+      this.filesGroupBox.sizer.spacing = 6;
+      this.filesGroupBox.sizer.add(this.fileTreeBox);
+      this.filesGroupBox.sizer.add(this.fileButtonsSizer);
+
+      // -----------------------------------------------------------------------
+      // Analysis parameters — one group per metric
+      // -----------------------------------------------------------------------
+
+      // --- Temperature ---
+      this.tempDevControl = this.createNumericControl(
+         0.1, 2.0, this.params.tempDeviationMax, 2);
+      this.tempHint = new Label(this);
+      this.tempHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
+
+      this.tempGroup = new GroupBox(this);
+      this.tempGroup.sizer = new VerticalSizer();
+      this.tempGroup.sizer.margin = 6;
+      this.tempGroup.sizer.spacing = 4;
+      this.tempGroup.sizer.add(this.tempHint);
+      this.tempGroup.sizer.add(this.tempDevControl);
+
+      // --- Median ---
+      this.sigmaMedianControl = this.createNumericControl(
+         0.5, 5.0, this.params.outlierSigmaMedian, 1);
+      this.medDevWarnControl = this.createNumericControl(
+         10, 256, this.params.medianAbsDeviationWarn, 0);
+      this.medDevCritControl = this.createNumericControl(
+         20, 512, this.params.medianAbsDeviationCrit, 0);
+      this.medianHint = new Label(this);
+      this.medianHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
+
+      this.medianGroup = new GroupBox(this);
+      this.medianGroup.sizer = new VerticalSizer();
+      this.medianGroup.sizer.margin = 6;
+      this.medianGroup.sizer.spacing = 4;
+      this.medianGroup.sizer.add(this.medianHint);
+      this.medianGroup.sizer.add(this.sigmaMedianControl);
+      this.medianGroup.sizer.add(this.medDevWarnControl);
+      this.medianGroup.sizer.add(this.medDevCritControl);
+
+      // --- Noise ---
+      this.sigmaMadControl = this.createNumericControl(
+         0.5, 5.0, this.params.outlierSigmaMad, 1);
+      this.madDevWarnControl = this.createNumericControl(
+         5, 100, this.params.madAbsDeviationWarn, 0);
+      this.bruitHint = new Label(this);
+      this.bruitHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
+
+      this.bruitGroup = new GroupBox(this);
+      this.bruitGroup.sizer = new VerticalSizer();
+      this.bruitGroup.sizer.margin = 6;
+      this.bruitGroup.sizer.spacing = 4;
+      this.bruitGroup.sizer.add(this.bruitHint);
+      this.bruitGroup.sizer.add(this.sigmaMadControl);
+      this.bruitGroup.sizer.add(this.madDevWarnControl);
+
+      // --- Hot pixels ---
+      this.sigmaHotpxControl = this.createNumericControl(
+         0.5, 5.0, this.params.outlierSigmaHotpx, 1);
+      this.hotPxThreshControl = this.createNumericControl(
+         500, 10000, this.params.hotPixelThresholdADU, 0);
+      this.hotpxHint = new Label(this);
+      this.hotpxHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
+
+      this.hotpxGroup = new GroupBox(this);
+      this.hotpxGroup.sizer = new VerticalSizer();
+      this.hotpxGroup.sizer.margin = 6;
+      this.hotpxGroup.sizer.spacing = 4;
+      this.hotpxGroup.sizer.add(this.hotpxHint);
+      this.hotpxGroup.sizer.add(this.sigmaHotpxControl);
+      this.hotpxGroup.sizer.add(this.hotPxThreshControl);
+
+      // --- Saturation ---
+      this.satPxMaxControl = this.createNumericControl(
+         10, 5000, this.params.saturatedPixelsMax, 0);
+      this.satHint = new Label(this);
+      this.satHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
+
+      this.satGroup = new GroupBox(this);
+      this.satGroup.sizer = new VerticalSizer();
+      this.satGroup.sizer.margin = 6;
+      this.satGroup.sizer.spacing = 4;
+      this.satGroup.sizer.add(this.satHint);
+      this.satGroup.sizer.add(this.satPxMaxControl);
+
+      // --- Uniformity ---
+      this.sigmaUnifControl = this.createNumericControl(
+         0.5, 5.0, this.params.outlierSigmaUniformity, 1);
+      this.unifDeltaMaxControl = this.createNumericControl(
+         20, 1000, this.params.uniformityDeltaMax, 0);
+      this.unifHint = new Label(this);
+      this.unifHint.styleSheet = "QLabel { color: gray; font-style: italic; }";
+
+      this.unifGroup = new GroupBox(this);
+      this.unifGroup.sizer = new VerticalSizer();
+      this.unifGroup.sizer.margin = 6;
+      this.unifGroup.sizer.spacing = 4;
+      this.unifGroup.sizer.add(this.unifHint);
+      this.unifGroup.sizer.add(this.sigmaUnifControl);
+      this.unifGroup.sizer.add(this.unifDeltaMaxControl);
+
+      // --- Two-column layout ---
+      this.paramsCol1 = new VerticalSizer();
+      this.paramsCol1.spacing = 6;
+      this.paramsCol1.add(this.tempGroup);
+      this.paramsCol1.add(this.medianGroup);
+      this.paramsCol1.add(this.unifGroup);
+
+      this.paramsCol2 = new VerticalSizer();
+      this.paramsCol2.spacing = 6;
+      this.paramsCol2.add(this.bruitGroup);
+      this.paramsCol2.add(this.hotpxGroup);
+      this.paramsCol2.add(this.satGroup);
+
+      this.defaultsButton = new PushButton(this);
+      this.defaultsButton.icon = this.scaledResource(":/icons/undo.png");
+      this.defaultsButton.onClick = function() { self.resetParamsToDefaults(); };
+
+      this.paramsColumnsSizer = new HorizontalSizer();
+      this.paramsColumnsSizer.spacing = 8;
+      this.paramsColumnsSizer.add(this.paramsCol1);
+      this.paramsColumnsSizer.add(this.paramsCol2);
+
+      this.defaultsSizer = new HorizontalSizer();
+      this.defaultsSizer.addStretch();
+      this.defaultsSizer.add(this.defaultsButton);
+
+      this.paramsGroupBox = new GroupBox(this);
+      this.paramsGroupBox.sizer = new VerticalSizer();
+      this.paramsGroupBox.sizer.margin = 6;
+      this.paramsGroupBox.sizer.spacing = 6;
+      this.paramsGroupBox.sizer.add(this.paramsColumnsSizer);
+      this.paramsGroupBox.sizer.add(this.defaultsSizer);
+
+      // -----------------------------------------------------------------------
+      // Summary
+      // -----------------------------------------------------------------------
+      this.summaryLabel = new Label(this);
+      this.summaryLabel.text = "";
+      this.summaryLabel.useRichText = true;
+      this.summaryLabel.textAlignment = TextAlignment.Center;
+      this.summaryLabel.styleSheet = "QLabel { font-size: 14pt; }";
+
+      // -----------------------------------------------------------------------
+      // Action buttons
+      // -----------------------------------------------------------------------
+      this.analyzeButton = new PushButton(this);
+      this.analyzeButton.icon = this.scaledResource(":/icons/gears.png");
+      this.analyzeButton.onClick = function() { self.runAnalysis(); };
+
+      this.exportCsvButton = new PushButton(this);
+      this.exportCsvButton.icon = this.scaledResource(":/icons/document-csv.png");
+      this.exportCsvButton.enabled = false;  // enabled after an analysis
+      this.exportCsvButton.onClick = function() { self.exportCsv(); };
+
+      this.exclusionsButton = new PushButton(this);
+      this.exclusionsButton.icon = this.scaledResource(":/icons/window-export.png");
+      this.exclusionsButton.enabled = false;  // enabled after an analysis
+      this.exclusionsButton.onClick = function() { self.showExclusions(); };
+
+      // Abort button: active only while an analysis is running. It sets a flag
+      // that the analysis loop reads at the top of each iteration to break
+      // cleanly, keeping the frames already measured.
+      this.cancelRunButton = new PushButton(this);
+      this.cancelRunButton.icon = this.scaledResource(":/icons/cancel.png");
+      this.cancelRunButton.enabled = false;  // only enabled while busy
+      this.cancelRunButton.onClick = function() { self.abortRequested = true; };
+
+      this.closeButton = new PushButton(this);
+      this.closeButton.icon = this.scaledResource(":/icons/close.png");
+      this.closeButton.onClick = function() { self.cancel(); };
+
+      this.actionButtonsSizer = new HorizontalSizer();
+      this.actionButtonsSizer.spacing = 8;
+      this.actionButtonsSizer.addStretch();
+      this.actionButtonsSizer.add(this.analyzeButton);
+      this.actionButtonsSizer.add(this.cancelRunButton);
+      this.actionButtonsSizer.add(this.exportCsvButton);
+      this.actionButtonsSizer.add(this.exclusionsButton);
+      this.actionButtonsSizer.add(this.closeButton);
+      this.actionButtonsSizer.addStretch();
+
+      // -----------------------------------------------------------------------
+      // Main layout
+      // -----------------------------------------------------------------------
+      this.sizer = new VerticalSizer();
+      this.sizer.margin = 8;
+      this.sizer.spacing = 8;
+      this.sizer.add(this.headerSizer);
+      this.sizer.add(this.topSizer);
+      this.sizer.add(this.filesGroupBox, 100);  // stretch
+      this.sizer.add(this.paramsGroupBox);
+      this.sizer.add(this.summaryLabel);
+      this.sizer.add(this.actionButtonsSizer);
+
+      // Apply all translatable texts for the current language
+      this.applyLanguage();
+
+      this.windowTitle = TITLE;
+      this.setMinSize(850, 650);
+      this.adjustToContents();
    }
-   if (bmp == null)
+
+   // -----------------------------------------------------------------------
+   // Methods
+   // -----------------------------------------------------------------------
+
+   makeEmblem()
+   {
+      // Script icon painted at the top of the dialog. Looked up next to the
+      // script (repo checkout, update-repository install) and in the installed
+      // icon directory (#feature-icon location); a bare manual install has
+      // neither and the header simply shows no emblem.
+      var here = File.extractDrive(#__FILE__) + File.extractDirectory(#__FILE__);
+      // Four levels up from src/scripts/CaeloWorks/DarkFrameAnalyzer/ is the
+      // PixInsight installation root
+      var candidates = [
+         here + "/DarkFrameAnalyzer.svg",
+         here + "/../../../../rsc/icons/script/DarkFrameAnalyzer/DarkFrameAnalyzer.svg"
+      ];
+      // Emblem size in physical pixels, so the icon follows the UI scaling
+      // of high-density displays like every other control
+      var px = (typeof this.logicalPixelsToPhysical == "function") ?
+         this.logicalPixelsToPhysical(44) : 44;
+      var bmp = null;
+      for (var i = 0; i < candidates.length && bmp == null; ++i) {
+         try {
+            if (File.exists(candidates[i])) {
+               var b = new Bitmap(candidates[i]);
+               bmp = (typeof b.scaledTo == "function") ? b.scaledTo(px, px) : b;
+            }
+         }
+         catch (e) { bmp = null; }
+      }
+      if (bmp == null)
+         return null;
+      var ctrl = new Control(this);
+      ctrl.setScaledFixedSize(44, 44);
+      ctrl.onPaint = function()
+      {
+         var g = new Graphics(ctrl);
+         try { g.drawBitmap(0, 0, bmp); } catch (e) {}
+         g.end();
+      };
+      return ctrl;
+   }
+
+   createNumericControl(minVal, maxVal, defaultVal, precision)
+   {
+      // Labels are assigned by applyLanguage()
+      var nc = new NumericControl(this);
+      nc.label.minWidth = 200;
+      nc.setRange(minVal, maxVal);
+      nc.setPrecision(precision);
+      nc.setValue(defaultVal);
+      return nc;
+   }
+
+   applyLanguage()
+   {
+      // Assign every static translatable text for the current language.
+      // Called once at construction and again on each language switch.
+      this.helpLabel.text = tr("help");
+      this.langLabel.text = tr("lang.label");
+      this.bylineLabel.toolTip = productPageUrl() + " — v" + VERSION;
+
+      this.fileTreeBox.setHeaderText(0, tr("col.num"));
+      this.fileTreeBox.setHeaderText(1, tr("col.file"));
+      this.fileTreeBox.setHeaderText(2, tr("col.temp"));
+      this.fileTreeBox.setHeaderText(3, tr("col.median"));
+      this.fileTreeBox.setHeaderText(4, tr("col.noise"));
+      this.fileTreeBox.setHeaderText(5, tr("col.hotpx"));
+      this.fileTreeBox.setHeaderText(6, tr("col.sat"));
+      this.fileTreeBox.setHeaderText(COL_DELTA, tr("col.unif"));
+      this.fileTreeBox.setHeaderText(COL_STATE, tr("col.state"));
+
+      this.filesGroupBox.title = tr("files.group");
+      this.addFilesButton.text = tr("btn.addFiles");
+      this.addFilesButton.toolTip = tr("btn.addFiles.tt");
+      this.addDirButton.text = tr("btn.addDir");
+      this.addDirButton.toolTip = tr("btn.addDir.tt");
+      this.removeButton.text = tr("btn.remove");
+      this.removeButton.toolTip = tr("btn.remove.tt");
+      this.clearButton.text = tr("btn.clear");
+      this.clearButton.toolTip = tr("btn.clear.tt");
+
+      this.paramsGroupBox.title = tr("params.group");
+      this.tempGroup.title = tr("temp.group");
+      this.tempHint.text = tr("temp.hint");
+      this.tempDevControl.label.text = tr("temp.max");
+      this.medianGroup.title = tr("median.group");
+      this.medianHint.text = tr("median.hint");
+      this.sigmaMedianControl.label.text = tr("lbl.sigma");
+      this.medDevWarnControl.label.text = tr("lbl.warnAdu");
+      this.medDevCritControl.label.text = tr("lbl.critAdu");
+      this.bruitGroup.title = tr("noise.group");
+      this.bruitHint.text = tr("noise.hint");
+      this.sigmaMadControl.label.text = tr("lbl.sigma");
+      this.madDevWarnControl.label.text = tr("lbl.warnAdu");
+      this.hotpxGroup.title = tr("hotpx.group");
+      this.hotpxHint.text = tr("hotpx.hint");
+      this.sigmaHotpxControl.label.text = tr("lbl.sigma");
+      this.hotPxThreshControl.label.text = tr("hotpx.threshold");
+      this.satGroup.title = tr("sat.group");
+      this.satHint.text = tr("sat.hint");
+      this.satPxMaxControl.label.text = tr("sat.max");
+      this.unifGroup.title = tr("unif.group");
+      this.unifHint.text = tr("unif.hint");
+      this.sigmaUnifControl.label.text = tr("lbl.sigma");
+      this.unifDeltaMaxControl.label.text = tr("unif.deltaMax");
+
+      this.analyzeButton.text = tr("btn.analyze");
+      this.analyzeButton.toolTip = tr("btn.analyze.tt");
+      this.exportCsvButton.text = tr("btn.exportCsv");
+      this.exportCsvButton.toolTip = tr("btn.exportCsv.tt");
+      this.exclusionsButton.text = tr("btn.exclusions");
+      this.exclusionsButton.toolTip = tr("btn.exclusions.tt");
+      this.cancelRunButton.text = tr("btn.cancelRun");
+      this.cancelRunButton.toolTip = tr("btn.cancelRun.tt");
+      this.closeButton.text = tr("btn.close");
+      this.defaultsButton.text = tr("btn.defaults");
+      this.defaultsButton.toolTip = tr("btn.defaults.tt");
+   }
+
+   applyParamsToGUI()
+   {
+      this.sigmaMedianControl.setValue(this.params.outlierSigmaMedian);
+      this.sigmaMadControl.setValue(this.params.outlierSigmaMad);
+      this.sigmaHotpxControl.setValue(this.params.outlierSigmaHotpx);
+      this.sigmaUnifControl.setValue(this.params.outlierSigmaUniformity);
+      this.tempDevControl.setValue(this.params.tempDeviationMax);
+      this.hotPxThreshControl.setValue(this.params.hotPixelThresholdADU);
+      this.satPxMaxControl.setValue(this.params.saturatedPixelsMax);
+      this.medDevWarnControl.setValue(this.params.medianAbsDeviationWarn);
+      this.medDevCritControl.setValue(this.params.medianAbsDeviationCrit);
+      this.madDevWarnControl.setValue(this.params.madAbsDeviationWarn);
+      this.unifDeltaMaxControl.setValue(this.params.uniformityDeltaMax);
+   }
+
+   resetParamsToDefaults()
+   {
+      for (var key in DEFAULT_PARAMS)
+         this.params[key] = DEFAULT_PARAMS[key];
+      this.applyParamsToGUI();
+      saveParamsToSettings(this.params);
+   }
+
+   addFile(filePath)
+   {
+      // Skip duplicates
+      for (var i = 0; i < this.filePaths.length; ++i) {
+         if (this.filePaths[i] === filePath) return;
+      }
+
+      this.filePaths.push(filePath);
+
+      var node = new TreeBoxNode(this.fileTreeBox);
+      var num = this.filePaths.length;
+      var fname = File.extractName(filePath) + File.extractExtension(filePath);
+
+      node.setText(0, padLeft(String(num), 4));
+      node.setAlignment(0, TextAlignment.Left);
+      node.setText(1, fname);
+      node.setText(COL_PATH, filePath);  // unique row identifier
+      // Columns 2-COL_DELTA stay empty until the analysis
+      this.fileTreeBox.adjustColumnWidthToContents(0);
+      this.fitFileColumn();
+   }
+
+   removeFileByPath(filePath)
+   {
+      for (var j = 0; j < this.filePaths.length; ++j) {
+         if (this.filePaths[j] === filePath) {
+            this.filePaths.splice(j, 1);
+            break;
+         }
+      }
+      for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
+         if (this.fileTreeBox.child(i).text(COL_PATH) === filePath) {
+            this.fileTreeBox.remove(i);
+            break;
+         }
+      }
+      this.renumberRows();
+   }
+
+   findNodeByPath(filePath)
+   {
+      for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
+         var node = this.fileTreeBox.child(i);
+         if (node.text(COL_PATH) === filePath)
+            return node;
+      }
       return null;
-   var ctrl = new Control(this);
-   ctrl.setScaledFixedSize(44, 44);
-   ctrl.__bmp = bmp;
-   ctrl.onPaint = function()
+   }
+
+   fitColumns()
    {
-      var g = new Graphics(this);
-      try { g.drawBitmap(0, 0, this.__bmp); } catch (e) {}
-      g.end();
-   };
-   return ctrl;
-};
-
-DarkAnalyzerDialog.prototype.createNumericControl = function(minVal, maxVal, defaultVal, precision)
-{
-   // Labels are assigned by applyLanguage()
-   var nc = new NumericControl(this);
-   nc.label.minWidth = 200;
-   nc.setRange(minVal, maxVal);
-   nc.setPrecision(precision);
-   nc.setValue(defaultVal);
-   return nc;
-};
-
-DarkAnalyzerDialog.prototype.applyLanguage = function()
-{
-   // Assign every static translatable text for the current language.
-   // Called once at construction and again on each language switch.
-   this.helpLabel.text = tr("help");
-   this.langLabel.text = tr("lang.label");
-   this.bylineLabel.toolTip = productPageUrl() + " — v" + VERSION;
-
-   this.fileTreeBox.setHeaderText(0, tr("col.num"));
-   this.fileTreeBox.setHeaderText(1, tr("col.file"));
-   this.fileTreeBox.setHeaderText(2, tr("col.temp"));
-   this.fileTreeBox.setHeaderText(3, tr("col.median"));
-   this.fileTreeBox.setHeaderText(4, tr("col.noise"));
-   this.fileTreeBox.setHeaderText(5, tr("col.hotpx"));
-   this.fileTreeBox.setHeaderText(6, tr("col.sat"));
-   this.fileTreeBox.setHeaderText(COL_DELTA, tr("col.unif"));
-   this.fileTreeBox.setHeaderText(COL_STATE, tr("col.state"));
-
-   this.filesGroupBox.title = tr("files.group");
-   this.addFilesButton.text = tr("btn.addFiles");
-   this.addFilesButton.toolTip = tr("btn.addFiles.tt");
-   this.addDirButton.text = tr("btn.addDir");
-   this.addDirButton.toolTip = tr("btn.addDir.tt");
-   this.removeButton.text = tr("btn.remove");
-   this.removeButton.toolTip = tr("btn.remove.tt");
-   this.clearButton.text = tr("btn.clear");
-   this.clearButton.toolTip = tr("btn.clear.tt");
-
-   this.paramsGroupBox.title = tr("params.group");
-   this.tempGroup.title = tr("temp.group");
-   this.tempHint.text = tr("temp.hint");
-   this.tempDevControl.label.text = tr("temp.max");
-   this.medianGroup.title = tr("median.group");
-   this.medianHint.text = tr("median.hint");
-   this.sigmaMedianControl.label.text = tr("lbl.sigma");
-   this.medDevWarnControl.label.text = tr("lbl.warnAdu");
-   this.medDevCritControl.label.text = tr("lbl.critAdu");
-   this.bruitGroup.title = tr("noise.group");
-   this.bruitHint.text = tr("noise.hint");
-   this.sigmaMadControl.label.text = tr("lbl.sigma");
-   this.madDevWarnControl.label.text = tr("lbl.warnAdu");
-   this.hotpxGroup.title = tr("hotpx.group");
-   this.hotpxHint.text = tr("hotpx.hint");
-   this.sigmaHotpxControl.label.text = tr("lbl.sigma");
-   this.hotPxThreshControl.label.text = tr("hotpx.threshold");
-   this.satGroup.title = tr("sat.group");
-   this.satHint.text = tr("sat.hint");
-   this.satPxMaxControl.label.text = tr("sat.max");
-   this.unifGroup.title = tr("unif.group");
-   this.unifHint.text = tr("unif.hint");
-   this.sigmaUnifControl.label.text = tr("lbl.sigma");
-   this.unifDeltaMaxControl.label.text = tr("unif.deltaMax");
-
-   this.analyzeButton.text = tr("btn.analyze");
-   this.analyzeButton.toolTip = tr("btn.analyze.tt");
-   this.exportCsvButton.text = tr("btn.exportCsv");
-   this.exportCsvButton.toolTip = tr("btn.exportCsv.tt");
-   this.exclusionsButton.text = tr("btn.exclusions");
-   this.exclusionsButton.toolTip = tr("btn.exclusions.tt");
-   this.cancelRunButton.text = tr("btn.cancelRun");
-   this.cancelRunButton.toolTip = tr("btn.cancelRun.tt");
-   this.closeButton.text = tr("btn.close");
-   this.defaultsButton.text = tr("btn.defaults");
-   this.defaultsButton.toolTip = tr("btn.defaults.tt");
-};
-
-DarkAnalyzerDialog.prototype.applyParamsToGUI = function()
-{
-   this.sigmaMedianControl.setValue(this.params.outlierSigmaMedian);
-   this.sigmaMadControl.setValue(this.params.outlierSigmaMad);
-   this.sigmaHotpxControl.setValue(this.params.outlierSigmaHotpx);
-   this.sigmaUnifControl.setValue(this.params.outlierSigmaUniformity);
-   this.tempDevControl.setValue(this.params.tempDeviationMax);
-   this.hotPxThreshControl.setValue(this.params.hotPixelThresholdADU);
-   this.satPxMaxControl.setValue(this.params.saturatedPixelsMax);
-   this.medDevWarnControl.setValue(this.params.medianAbsDeviationWarn);
-   this.medDevCritControl.setValue(this.params.medianAbsDeviationCrit);
-   this.madDevWarnControl.setValue(this.params.madAbsDeviationWarn);
-   this.unifDeltaMaxControl.setValue(this.params.uniformityDeltaMax);
-};
-
-DarkAnalyzerDialog.prototype.resetParamsToDefaults = function()
-{
-   for (var key in DEFAULT_PARAMS)
-      this.params[key] = DEFAULT_PARAMS[key];
-   this.applyParamsToGUI();
-   saveParamsToSettings(this.params);
-};
-
-DarkAnalyzerDialog.prototype.addFile = function(filePath)
-{
-   // Skip duplicates
-   for (var i = 0; i < this.filePaths.length; ++i) {
-      if (this.filePaths[i] === filePath) return;
+      // Fit every data column to its content, then let the File column
+      // absorb whatever width remains (no horizontal scrollbar).
+      for (var c = 0; c < NUM_COLS; ++c) {
+         if (c !== 1 && c !== COL_PATH)
+            this.fileTreeBox.adjustColumnWidthToContents(c);
+      }
+      this.fitFileColumn();
    }
 
-   this.filePaths.push(filePath);
+   fitFileColumn()
+   {
+      // Reserve for the vertical scrollbar: the trailing spacer column is sized
+      // to this width so the scrollbar overlaps the (empty) spacer instead of the
+      // Status column, and the spacer — being the last section — absorbs any
+      // stretch so the real columns keep their widths.
+      var reserve = (typeof this.logicalPixelsToPhysical === "function") ?
+         this.logicalPixelsToPhysical(20) : 20;
+      var others = 0;
+      for (var c = 0; c < NUM_COLS; ++c) {   // real columns only, minus the File column
+         if (c !== 1)
+            others += this.fileTreeBox.columnWidth(c);
+      }
+      // The File column takes everything else, so it grows with the window while
+      // Status stays fixed.
+      var available = this.fileTreeBox.width - others - reserve;
+      if (available < 150) available = 150;
+      this.fileTreeBox.setColumnWidth(1, available);
+      this.fileTreeBox.setColumnWidth(COL_SPACER, reserve);
+   }
 
-   var node = new TreeBoxNode(this.fileTreeBox);
-   var num = this.filePaths.length;
-   var fname = File.extractName(filePath) + File.extractExtension(filePath);
+   renumberRows()
+   {
+      // Right-aligned numbers so the text sort of the # column matches
+      // numeric order ("   2" before "  10")
+      for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
+         this.fileTreeBox.child(i).setText(0, padLeft(String(i + 1), 4));
+      }
+      // Fixed widths get elided ("...") on scaled displays: fit to content
+      this.fileTreeBox.adjustColumnWidthToContents(0);
+      this.fitFileColumn();
+   }
 
-   node.setText(0, padLeft(String(num), 4));
-   node.setAlignment(0, TextAlign_Left);
-   node.setText(1, fname);
-   node.setText(COL_PATH, filePath);  // unique row identifier
-   // Columns 2-COL_DELTA stay empty until the analysis
-   this.fileTreeBox.adjustColumnWidthToContents(0);
-   this.fitFileColumn();
-};
+   setBusy(busy)
+   {
+      // processEvents() keeps the GUI responsive during the analysis: lock
+      // every control to prevent a second run or a change of the file list
+      // in the middle of a run.
+      this.busy = busy;
+      var enabled = !busy;
+      this.analyzeButton.enabled = enabled;
+      this.exportCsvButton.enabled = enabled && this.allMetrics.length > 0;
+      this.exclusionsButton.enabled = enabled && this.allMetrics.length > 0;
+      // Inverse of the others: only cancellable while a run is in progress
+      this.cancelRunButton.enabled = busy;
+      this.closeButton.enabled = enabled;
+      this.addFilesButton.enabled = enabled;
+      this.addDirButton.enabled = enabled;
+      this.removeButton.enabled = enabled;
+      this.clearButton.enabled = enabled;
+      this.fileTreeBox.enabled = enabled;
+      this.paramsGroupBox.enabled = enabled;
+   }
 
-DarkAnalyzerDialog.prototype.removeFileByPath = function(filePath)
-{
-   for (var j = 0; j < this.filePaths.length; ++j) {
-      if (this.filePaths[j] === filePath) {
-         this.filePaths.splice(j, 1);
-         break;
+   readParamsFromGUI()
+   {
+      this.params.outlierSigmaMedian = this.sigmaMedianControl.value;
+      this.params.outlierSigmaMad = this.sigmaMadControl.value;
+      this.params.outlierSigmaHotpx = this.sigmaHotpxControl.value;
+      this.params.outlierSigmaUniformity = this.sigmaUnifControl.value;
+      this.params.uniformityDeltaMax = this.unifDeltaMaxControl.value;
+      this.params.tempDeviationMax = this.tempDevControl.value;
+      this.params.hotPixelThresholdADU = this.hotPxThreshControl.value;
+      this.params.saturatedPixelsMax = this.satPxMaxControl.value;
+      this.params.medianAbsDeviationWarn = this.medDevWarnControl.value;
+      this.params.medianAbsDeviationCrit = this.medDevCritControl.value;
+      this.params.madAbsDeviationWarn = this.madDevWarnControl.value;
+   }
+
+   updateRowMetrics(m)
+   {
+      var node = this.findNodeByPath(m.filepath);
+      if (!node) return;
+
+      if (m.error !== null) {
+         node.setText(2, tr("state.err"));
+         node.setText(COL_STATE, tr("state.error"));
+         node.setIcon(COL_STATE, new Bitmap(this.scaledResource(":/bullets/bullet-ball-glass-red.png")));
+         node.setToolTip(COL_STATE, tr("tt.error", m.error));
+         for (var c = 0; c < COL_PATH; ++c)
+            node.setBackgroundColor(c, 0xFFFF6666);
+         return;
+      }
+
+      // The TreeBox sorts columns as text, so numeric values are left-padded to a
+      // fixed width: this makes the lexicographic order match the numeric order
+      // (e.g. "  9" sorts before "100"). Only non-negative columns can be fixed
+      // this way — the signed columns (temperature, corner Δ) cannot, because no
+      // readable text form of a signed decimal sorts lexicographically, so they
+      // are left unpadded and keep the text-sort limitation.
+      node.setText(2, m.ccdTemp !== null ? m.ccdTemp.toFixed(2) : "N/A");
+      node.setText(3, padLeft(m.median.toFixed(1), 8));
+      node.setText(4, padLeft(m.mad.toFixed(1), 8));
+      node.setText(5, padLeft(String(m.nHot5k), 7));
+      node.setText(6, padLeft(String(m.nSaturated), 7));
+      node.setText(COL_DELTA, m.maxCornerDelta !== null ? m.maxCornerDelta.toFixed(1) : "N/A");
+      node.setText(COL_STATE, "...");
+   }
+
+   updateRowSeverity(m)
+   {
+      var node = this.findNodeByPath(m.filepath);
+      if (!node) return;
+
+      var color;
+      var iconPath;
+      var sortKey;
+      if (m.severity === "ok") {
+         color = 0xFF90EE90;  // light green
+         iconPath = ":/bullets/bullet-ball-glass-green.png";
+         sortKey = tr("state.valid");
+      }
+      else if (m.severity === "warning") {
+         color = 0xFFFFFF66;  // yellow
+         iconPath = ":/bullets/bullet-ball-glass-yellow.png";
+         sortKey = tr("state.warning");
+      }
+      else {
+         color = 0xFFFF6666;  // red
+         iconPath = ":/bullets/bullet-ball-glass-red.png";
+         sortKey = tr("state.rejected");
+      }
+
+      for (var c = 0; c < COL_PATH; ++c)
+         node.setBackgroundColor(c, color);
+
+      // Colored icon + sort key in the status column. In both languages the
+      // status words keep the same alphabetical order (Alert/Alerte < Error/
+      // Erreur < Rejected/Rejet < Valid/Valide), so the severity sort of
+      // the status column behaves identically.
+      node.setText(COL_STATE, sortKey);
+      node.setIcon(COL_STATE, new Bitmap(this.scaledResource(iconPath)));
+      var tooltip = "";
+      if (m.flags && m.flags.length > 0) {
+         tooltip = m.flags.join("\n");
+      }
+      else {
+         tooltip = tr("tt.noAnomaly");
+      }
+      node.setToolTip(COL_STATE, tooltip);
+   }
+
+   runAnalysis()
+   {
+      if (this.busy) return;
+
+      if (this.filePaths.length === 0) {
+         (new MessageBox(tr("msg.noFiles"),
+            TITLE, StdIcon.Warning, StdButton.Ok)).execute();
+         return;
+      }
+
+      this.setBusy(true);
+      try {
+         this.doAnalysis();
+      }
+      finally {
+         this.setBusy(false);  // always unlock, even if the analysis failed
       }
    }
-   for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
-      if (this.fileTreeBox.child(i).text(COL_PATH) === filePath) {
-         this.fileTreeBox.remove(i);
-         break;
+
+   doAnalysis()
+   {
+      // Read the parameters from the GUI and remember them for next sessions
+      this.readParamsFromGUI();
+      saveParamsToSettings(this.params);
+
+      // Reset the results and the run-abort flag (set by the Cancel button)
+      this.abortRequested = false;
+      this.allMetrics = [];
+      this.refs = null;
+
+      // Reset the result columns
+      for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
+         var node = this.fileTreeBox.child(i);
+         for (var c = 2; c < COL_PATH; ++c)
+            node.setText(c, "");
+         for (var c = 0; c < COL_PATH; ++c)
+            node.setBackgroundColor(c, 0x00000000);
       }
-   }
-   this.renumberRows();
-};
 
-DarkAnalyzerDialog.prototype.findNodeByPath = function(filePath)
-{
-   for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
-      var node = this.fileTreeBox.child(i);
-      if (node.text(COL_PATH) === filePath)
-         return node;
-   }
-   return null;
-};
-
-DarkAnalyzerDialog.prototype.fitColumns = function()
-{
-   // Fit every data column to its content, then let the File column
-   // absorb whatever width remains (no horizontal scrollbar).
-   for (var c = 0; c < NUM_COLS; ++c) {
-      if (c !== 1 && c !== COL_PATH)
-         this.fileTreeBox.adjustColumnWidthToContents(c);
-   }
-   this.fitFileColumn();
-};
-
-DarkAnalyzerDialog.prototype.fitFileColumn = function()
-{
-   // Reserve for the vertical scrollbar: the trailing spacer column is sized
-   // to this width so the scrollbar overlaps the (empty) spacer instead of the
-   // Status column, and the spacer — being the last section — absorbs any
-   // stretch so the real columns keep their widths.
-   var reserve = (typeof this.logicalPixelsToPhysical === "function") ?
-      this.logicalPixelsToPhysical(20) : 20;
-   var others = 0;
-   for (var c = 0; c < NUM_COLS; ++c) {   // real columns only, minus the File column
-      if (c !== 1)
-         others += this.fileTreeBox.columnWidth(c);
-   }
-   // The File column takes everything else, so it grows with the window while
-   // Status stays fixed.
-   var available = this.fileTreeBox.width - others - reserve;
-   if (available < 150) available = 150;
-   this.fileTreeBox.setColumnWidth(1, available);
-   this.fileTreeBox.setColumnWidth(COL_SPACER, reserve);
-};
-
-DarkAnalyzerDialog.prototype.renumberRows = function()
-{
-   // Right-aligned numbers so the text sort of the # column matches
-   // numeric order ("   2" before "  10")
-   for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
-      this.fileTreeBox.child(i).setText(0, padLeft(String(i + 1), 4));
-   }
-   // Fixed widths get elided ("...") on scaled displays: fit to content
-   this.fileTreeBox.adjustColumnWidthToContents(0);
-   this.fitFileColumn();
-};
-
-DarkAnalyzerDialog.prototype.setBusy = function(busy)
-{
-   // processEvents() keeps the GUI responsive during the analysis: lock
-   // every control to prevent a second run or a change of the file list
-   // in the middle of a run.
-   this.busy = busy;
-   var enabled = !busy;
-   this.analyzeButton.enabled = enabled;
-   this.exportCsvButton.enabled = enabled && this.allMetrics.length > 0;
-   this.exclusionsButton.enabled = enabled && this.allMetrics.length > 0;
-   // Inverse of the others: only cancellable while a run is in progress
-   this.cancelRunButton.enabled = busy;
-   this.closeButton.enabled = enabled;
-   this.addFilesButton.enabled = enabled;
-   this.addDirButton.enabled = enabled;
-   this.removeButton.enabled = enabled;
-   this.clearButton.enabled = enabled;
-   this.fileTreeBox.enabled = enabled;
-   this.paramsGroupBox.enabled = enabled;
-};
-
-DarkAnalyzerDialog.prototype.readParamsFromGUI = function()
-{
-   this.params.outlierSigmaMedian = this.sigmaMedianControl.value;
-   this.params.outlierSigmaMad = this.sigmaMadControl.value;
-   this.params.outlierSigmaHotpx = this.sigmaHotpxControl.value;
-   this.params.outlierSigmaUniformity = this.sigmaUnifControl.value;
-   this.params.uniformityDeltaMax = this.unifDeltaMaxControl.value;
-   this.params.tempDeviationMax = this.tempDevControl.value;
-   this.params.hotPixelThresholdADU = this.hotPxThreshControl.value;
-   this.params.saturatedPixelsMax = this.satPxMaxControl.value;
-   this.params.medianAbsDeviationWarn = this.medDevWarnControl.value;
-   this.params.medianAbsDeviationCrit = this.medDevCritControl.value;
-   this.params.madAbsDeviationWarn = this.madDevWarnControl.value;
-};
-
-DarkAnalyzerDialog.prototype.updateRowMetrics = function(m)
-{
-   var node = this.findNodeByPath(m.filepath);
-   if (!node) return;
-
-   if (m.error !== null) {
-      node.setText(2, tr("state.err"));
-      node.setText(COL_STATE, tr("state.error"));
-      node.setIcon(COL_STATE, new Bitmap(this.scaledResource(":/bullets/bullet-ball-glass-red.png")));
-      node.setToolTip(COL_STATE, tr("tt.error", m.error));
-      for (var c = 0; c < COL_PATH; ++c)
-         node.setBackgroundColor(c, 0xFFFF6666);
-      return;
-   }
-
-   // The TreeBox sorts columns as text, so numeric values are left-padded to a
-   // fixed width: this makes the lexicographic order match the numeric order
-   // (e.g. "  9" sorts before "100"). Only non-negative columns can be fixed
-   // this way — the signed columns (temperature, corner Δ) cannot, because no
-   // readable text form of a signed decimal sorts lexicographically, so they
-   // are left unpadded and keep the text-sort limitation.
-   node.setText(2, m.ccdTemp !== null ? m.ccdTemp.toFixed(2) : "N/A");
-   node.setText(3, padLeft(m.median.toFixed(1), 8));
-   node.setText(4, padLeft(m.mad.toFixed(1), 8));
-   node.setText(5, padLeft(String(m.nHot5k), 7));
-   node.setText(6, padLeft(String(m.nSaturated), 7));
-   node.setText(COL_DELTA, m.maxCornerDelta !== null ? m.maxCornerDelta.toFixed(1) : "N/A");
-   node.setText(COL_STATE, "...");
-};
-
-DarkAnalyzerDialog.prototype.updateRowSeverity = function(m)
-{
-   var node = this.findNodeByPath(m.filepath);
-   if (!node) return;
-
-   var color;
-   var iconPath;
-   var sortKey;
-   if (m.severity === "ok") {
-      color = 0xFF90EE90;  // light green
-      iconPath = ":/bullets/bullet-ball-glass-green.png";
-      sortKey = tr("state.valid");
-   }
-   else if (m.severity === "warning") {
-      color = 0xFFFFFF66;  // yellow
-      iconPath = ":/bullets/bullet-ball-glass-yellow.png";
-      sortKey = tr("state.warning");
-   }
-   else {
-      color = 0xFFFF6666;  // red
-      iconPath = ":/bullets/bullet-ball-glass-red.png";
-      sortKey = tr("state.rejected");
-   }
-
-   for (var c = 0; c < COL_PATH; ++c)
-      node.setBackgroundColor(c, color);
-
-   // Colored icon + sort key in the status column. In both languages the
-   // status words keep the same alphabetical order (Alert/Alerte < Error/
-   // Erreur < Rejected/Rejet < Valid/Valide), so the severity sort of
-   // the status column behaves identically.
-   node.setText(COL_STATE, sortKey);
-   node.setIcon(COL_STATE, new Bitmap(this.scaledResource(iconPath)));
-   var tooltip = "";
-   if (m.flags && m.flags.length > 0) {
-      tooltip = m.flags.join("\n");
-   }
-   else {
-      tooltip = tr("tt.noAnomaly");
-   }
-   node.setToolTip(COL_STATE, tooltip);
-};
-
-DarkAnalyzerDialog.prototype.runAnalysis = function()
-{
-   if (this.busy) return;
-
-   if (this.filePaths.length === 0) {
-      (new MessageBox(tr("msg.noFiles"),
-         TITLE, StdIcon_Warning, StdButton_Ok)).execute();
-      return;
-   }
-
-   this.setBusy(true);
-   try {
-      this.doAnalysis();
-   }
-   finally {
-      this.setBusy(false);  // always unlock, even if the analysis failed
-   }
-};
-
-DarkAnalyzerDialog.prototype.doAnalysis = function()
-{
-   // Read the parameters from the GUI and remember them for next sessions
-   this.readParamsFromGUI();
-   saveParamsToSettings(this.params);
-
-   // Reset the results and the run-abort flag (set by the Cancel button)
-   this.abortRequested = false;
-   this.allMetrics = [];
-   this.refs = null;
-
-   // Reset the result columns
-   for (var i = 0; i < this.fileTreeBox.numberOfChildren; ++i) {
-      var node = this.fileTreeBox.child(i);
-      for (var c = 2; c < COL_PATH; ++c)
-         node.setText(c, "");
-      for (var c = 0; c < COL_PATH; ++c)
-         node.setBackgroundColor(c, 0x00000000);
-   }
-
-   console.show();
-   console.writeln("");
-   console.writeln(tr("run.start", this.filePaths.length));
-   console.flush();
-
-   var startTime = Date.now();
-
-   // Phase 1: per-frame analysis (progressive TreeBox update)
-   for (var i = 0; i < this.filePaths.length; ++i) {
-      // Honor a Cancel click: break cleanly, keeping the frames already
-      // measured (the flag is flipped by processEvents() below)
-      if (this.abortRequested)
-         break;
-      console.write("<end>\r" + tr("run.progress", i + 1, this.filePaths.length) +
-         File.extractName(this.filePaths[i]) + File.extractExtension(this.filePaths[i]));
+      console.show();
+      console.writeln("");
+      console.writeln(tr("run.start", this.filePaths.length));
       console.flush();
 
-      var metrics = analyzeSingleDark(this.filePaths[i], this.params);
-      this.allMetrics.push(metrics);
+      var startTime = Date.now();
 
-      // Immediate row update in the TreeBox
-      this.updateRowMetrics(metrics);
-      processEvents();  // keep the UI responsive
+      // Phase 1: per-frame analysis (progressive TreeBox update)
+      for (var i = 0; i < this.filePaths.length; ++i) {
+         // Honor a Cancel click: break cleanly, keeping the frames already
+         // measured (the flag is flipped by processEvents() below)
+         if (this.abortRequested)
+            break;
+         console.write("<end>\r" + tr("run.progress", i + 1, this.filePaths.length) +
+            File.extractName(this.filePaths[i]) + File.extractExtension(this.filePaths[i]));
+         console.flush();
+
+         var metrics = analyzeSingleDark(this.filePaths[i], this.params);
+         this.allMetrics.push(metrics);
+
+         // Immediate row update in the TreeBox
+         this.updateRowMetrics(metrics);
+         CoreApplication.processEvents();  // keep the UI responsive
+      }
+
+      console.writeln("");  // new line after the progress indicator
+      if (this.abortRequested)
+         console.warningln(tr("run.aborted", this.allMetrics.length, this.filePaths.length));
+      var elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+      console.writeln(tr("run.elapsed", elapsed));
+
+      // Phase 2: outlier detection over the whole series
+      var result = detectOutliers(this.allMetrics, this.params);
+      this.allMetrics = result.metrics;
+      this.refs = result.refs;
+
+      // Phase 3: severity color update
+      var nOk = 0, nWarn = 0, nCrit = 0;
+      for (var i = 0; i < this.allMetrics.length; ++i) {
+         this.updateRowSeverity(this.allMetrics[i]);
+         if (this.allMetrics[i].severity === "ok") nOk++;
+         else if (this.allMetrics[i].severity === "warning") nWarn++;
+         else nCrit++;
+      }
+
+      // Colored summary
+      this.summaryLabel.text =
+         "<b><span style='color: #228B22;'>" + nOk + " " + tr("sum.valid") + "</span></b>" +
+         " / " +
+         "<b><span style='color: #CC8800;'>" + nWarn + " " + tr("sum.warn") + "</span></b>" +
+         " / " +
+         "<b><span style='color: #CC0000;'>" + nCrit + " " + tr("sum.crit") + "</span></b>";
+
+      // Below 3 readable darks the statistical detection did not run (refs null):
+      // surface an explicit banner so the counts above are not mistaken for a
+      // full analysis.
+      if (this.refs === null) {
+         this.summaryLabel.text +=
+            "<br/><span style='color: #CC8800;'>" + tr("sum.fewFrames") + "</span>";
+      }
+
+      // Sort by severity (criticals on top)
+      this.fileTreeBox.sort(COL_STATE, true);
+      this.renumberRows();
+      this.fitColumns();
+
+      // Full console report
+      generateConsoleReport(this.allMetrics, this.refs, this.params);
+
+      // Export buttons are re-enabled by setBusy(false) at the end of the run
+      CoreApplication.processEvents();
    }
 
-   console.writeln("");  // new line after the progress indicator
-   if (this.abortRequested)
-      console.warningln(tr("run.aborted", this.allMetrics.length, this.filePaths.length));
-   var elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-   console.writeln(tr("run.elapsed", elapsed));
+   exportCsv()
+   {
+      if (this.allMetrics.length === 0) return;
 
-   // Phase 2: outlier detection over the whole series
-   var result = detectOutliers(this.allMetrics, this.params);
-   this.allMetrics = result.metrics;
-   this.refs = result.refs;
+      var sfd = new SaveFileDialog();
+      sfd.caption = tr("csv.caption");
+      sfd.filters = [[tr("csv.filter"), "*.csv"], [tr("filter.all"), "*"]];
+      sfd.overwritePrompt = true;
 
-   // Phase 3: severity color update
-   var nOk = 0, nWarn = 0, nCrit = 0;
-   for (var i = 0; i < this.allMetrics.length; ++i) {
-      this.updateRowSeverity(this.allMetrics[i]);
-      if (this.allMetrics[i].severity === "ok") nOk++;
-      else if (this.allMetrics[i].severity === "warning") nWarn++;
-      else nCrit++;
+      // Default to the directory of the first analyzed dark
+      var first = this.allMetrics[0].filepath;
+      sfd.initialPath = File.extractDrive(first) + File.extractDirectory(first) +
+         "/darks_analysis.csv";
+
+      if (!sfd.execute()) return;
+
+      var path = sfd.fileName;
+      if (File.extractExtension(path).length === 0)
+         path += ".csv";
+
+      try {
+         writeTextFileCompat(path, buildCsv(this.allMetrics));
+         console.noteln(tr("csv.doneLog", path));
+         (new MessageBox(tr("csv.done", path),
+            TITLE, StdIcon.Information, StdButton.Ok)).execute();
+      }
+      catch (e) {
+         (new MessageBox(tr("csv.fail", e.message),
+            TITLE, StdIcon.Error, StdButton.Ok)).execute();
+      }
    }
 
-   // Colored summary
-   this.summaryLabel.text =
-      "<b><span style='color: #228B22;'>" + nOk + " " + tr("sum.valid") + "</span></b>" +
-      " / " +
-      "<b><span style='color: #CC8800;'>" + nWarn + " " + tr("sum.warn") + "</span></b>" +
-      " / " +
-      "<b><span style='color: #CC0000;'>" + nCrit + " " + tr("sum.crit") + "</span></b>";
+   showExclusions()
+   {
+      if (this.allMetrics.length === 0) return;
 
-   // Below 3 readable darks the statistical detection did not run (refs null):
-   // surface an explicit banner so the counts above are not mistaken for a
-   // full analysis.
-   if (this.refs === null) {
-      this.summaryLabel.text +=
-         "<br/><span style='color: #CC8800;'>" + tr("sum.fewFrames") + "</span>";
+      var flagged = 0;
+      for (var i = 0; i < this.allMetrics.length; ++i) {
+         if (this.allMetrics[i].severity !== "ok") flagged++;
+      }
+      if (flagged === 0) {
+         (new MessageBox(tr("excl.none"),
+            TITLE, StdIcon.Information, StdButton.Ok)).execute();
+         return;
+      }
+
+      var dialog = new ExclusionDialog(this, this.allMetrics);
+      dialog.execute();
    }
-
-   // Sort by severity (criticals on top)
-   this.fileTreeBox.sort(COL_STATE, true);
-   this.renumberRows();
-   this.fitColumns();
-
-   // Full console report
-   generateConsoleReport(this.allMetrics, this.refs, this.params);
-
-   // Export buttons are re-enabled by setBusy(false) at the end of the run
-   processEvents();
-};
-
-DarkAnalyzerDialog.prototype.exportCsv = function()
-{
-   if (this.allMetrics.length === 0) return;
-
-   var sfd = new SaveFileDialog();
-   sfd.caption = tr("csv.caption");
-   sfd.filters = [[tr("csv.filter"), "*.csv"], [tr("filter.all"), "*"]];
-   sfd.overwritePrompt = true;
-
-   // Default to the directory of the first analyzed dark
-   var first = this.allMetrics[0].filepath;
-   sfd.initialPath = File.extractDrive(first) + File.extractDirectory(first) +
-      "/darks_analysis.csv";
-
-   if (!sfd.execute()) return;
-
-   var path = sfd.fileName;
-   if (File.extractExtension(path).length === 0)
-      path += ".csv";
-
-   try {
-      writeTextFileCompat(path, buildCsv(this.allMetrics));
-      console.noteln(tr("csv.doneLog", path));
-      (new MessageBox(tr("csv.done", path),
-         TITLE, StdIcon_Information, StdButton_Ok)).execute();
-   }
-   catch (e) {
-      (new MessageBox(tr("csv.fail", e.message),
-         TITLE, StdIcon_Error, StdButton_Ok)).execute();
-   }
-};
-
-DarkAnalyzerDialog.prototype.showExclusions = function()
-{
-   if (this.allMetrics.length === 0) return;
-
-   var flagged = 0;
-   for (var i = 0; i < this.allMetrics.length; ++i) {
-      if (this.allMetrics[i].severity !== "ok") flagged++;
-   }
-   if (flagged === 0) {
-      (new MessageBox(tr("excl.none"),
-         TITLE, StdIcon_Information, StdButton_Ok)).execute();
-      return;
-   }
-
-   var dialog = new ExclusionDialog(this, this.allMetrics);
-   dialog.execute();
-};
+}
 
 
 // ============================================================================

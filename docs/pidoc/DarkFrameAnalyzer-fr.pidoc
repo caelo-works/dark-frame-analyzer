@@ -242,7 +242,7 @@ touche à aucun réglage appartenant à PixInsight ou à un autre produit.
 
 \list [spaced] {
 
-{ PixInsight 1.9.0 ou plus récent, sous Windows, macOS et Linux. }
+{ PixInsight 1.9.4 ou plus récent, sous Windows, macOS et Linux. }
 
 { Darks FITS (\c { .fits }, \c { .fit }, \c { .fts }) et XISF
 (\c { .xisf }). }
