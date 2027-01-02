@@ -3,9 +3,9 @@
 **This is written for a support agent, not for a user.** Quote it, do not
 paraphrase it: the sentences here are checked, a paraphrase is not.
 
-Applies to **1.11.2**. To check what a user is running: have them read the version
+Applies to **1.12.0**. To check what a user is running: have them read the version
 shown in plain text in the window header, next to the **by CaeloWorks** link under
-the title — it reads *by CaeloWorks · v1.11.2*.
+the title — it reads *by CaeloWorks · v1.12.0*.
 
 **The interface is bilingual — English and French — and the user will describe
 *their* window.** A French user says *« Rejet »*, not "Rejected"; *« Seuils de
@@ -32,7 +32,7 @@ darks into their master dark in WBPP.
 
 | | |
 |---|---|
-| Version | 1.11.2 |
+| Version | 1.12.0 |
 | Licence | GPL-3.0 — free and open source |
 | Requires | **PixInsight 1.9.4 or newer** — Windows, macOS, Linux |
 | Tested with | PixInsight 1.9.6 |
@@ -62,7 +62,7 @@ three-word menu entry sometimes report they cannot find it.
 **There is no process icon and no headless mode.** Dark Frame Analyzer is a dialog
 only: it has no *New Instance* triangle, and its settings cannot be saved as a
 process icon or replayed from a script. Users coming from other CaeloWorks scripts
-ask for this. It does not exist in 1.11.2; do not promise it.
+ask for this. It does not exist in 1.12.0; do not promise it.
 
 ---
 
@@ -523,6 +523,12 @@ homogeneous and the results are not trustworthy. Have the user analyze one coher
 set at a time. This is the first thing to check when someone is surprised by their
 results.
 
+**"Keyword … ignored: … is not a number"** (*« Mot-clé … ignoré : … n'est pas un
+nombre »*) — a gain, offset, exposure or temperature header holds something that
+cannot be read as a number. The value is treated as missing and the frame is still
+measured. Up to 1.11.2 such a value could be read wrong without any message, for
+example 3 instead of 300 for `3.0D+02`; that notation is now read correctly.
+
 These last three are printed **in English even in a French interface**, which
 surprises French users. That is expected:
 
@@ -698,7 +704,7 @@ actionable:
 
 1. **PixInsight version** and **operating system** (Help → About).
 2. **Dark Frame Analyzer version** — read it in plain text in the window header,
-   next to the **by CaeloWorks** link under the title (*by CaeloWorks · v1.11.2*).
+   next to the **by CaeloWorks** link under the title (*by CaeloWorks · v1.12.0*).
 3. **The Process Console output of the run.** It carries the detected acquisition
    parameters, the per-frame table, the series references and every alert with its
    numbers. It is almost always enough on its own.

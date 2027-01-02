@@ -63,7 +63,8 @@ module.exports = {
    histogramMAD: histogramMAD,
    iterativeClippedStats: iterativeClippedStats,
    detectOutliers: detectOutliers,
-   buildCsv: buildCsv
+   buildCsv: buildCsv,
+   readFITSKeywordsFromWindow: readFITSKeywordsFromWindow
 };
 EOF
 } > "$MODULE"

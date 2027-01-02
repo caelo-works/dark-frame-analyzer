@@ -6,16 +6,22 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.0] — 2027-01-02
+
 ### Changed
 - The script now runs on the V8 JavaScript engine of PixInsight. The
   legacy engine it used until now will be removed in a future PixInsight
-  release. Measurements, detection and exports are unchanged.
+  release. Measurements and detection are unchanged.
 - **PixInsight 1.9.4 or newer is required** (1.9.0 before). Older versions
   are no longer offered updates and keep the version they have.
 
 ### Fixed
 - Pressing Return in a threshold field or in the file list no longer opens
   the *Add files* dialog.
+- FITS values written with a `D` exponent are read correctly: an exposure of
+  `3.0D+02` was read as 3 s instead of 300 s, and temperatures, gain and
+  offset were affected the same way. A value that is not a number is now
+  reported in the console and treated as missing.
 
 ## [1.11.2] — 2027-01-01
 
@@ -223,7 +229,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
   anti-quantization safeguards, color-coded results table and detailed
   console report. Includes the Python reference implementation.
 
-[Unreleased]: https://github.com/caelo-works/dark-frame-analyzer/compare/v1.11.2...HEAD
+[Unreleased]: https://github.com/caelo-works/dark-frame-analyzer/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.12.0
 [1.11.2]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.11.2
 [1.11.1]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.11.1
 [1.11.0]: https://github.com/caelo-works/dark-frame-analyzer/releases/tag/v1.11.0

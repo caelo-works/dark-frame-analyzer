@@ -23,7 +23,7 @@
 
 CoreApplication.ensureMinimumVersion(1, 9, 4);
 
-#define VERSION "1.11.2"
+#define VERSION "1.12.0"
 #define TITLE   "Dark Frame Analyzer"
 #define SCALE   65535
 
@@ -156,6 +156,7 @@ var STRINGS = {
       "run.progress":      "Analyzing [%1/%2] ",
       "run.aborted":       "Analysis cancelled: %1 of %2 darks processed (kept).",
       "run.elapsed":       "Per-frame analysis completed in %1 s",
+      "warn.keyword":      "Keyword %1 ignored: \"%2\" is not a number",
       "rep.title":         "DARK SERIES ANALYSIS",
       "rep.files":         "Files       : %1 FITS analyzed (%2 read successfully)",
       "rep.fewFramesWarn": "WARNING: statistical outlier detection did NOT run - fewer than 3 readable darks in the series. Only absolute, series-independent checks were applied (read error, temperature, saturation, spatial gradient). Series-relative checks (median, noise, hot pixels) were skipped.",
@@ -326,6 +327,7 @@ var STRINGS = {
       "run.progress":      "Analyse [%1/%2] ",
       "run.aborted":       "Analyse annulée : %1 sur %2 darks traités (conservés).",
       "run.elapsed":       "Analyse individuelle terminée en %1 s",
+      "warn.keyword":      "Mot-clé %1 ignoré : « %2 » n'est pas un nombre",
       "rep.title":         "ANALYSE DE SERIE DE DARKS",
       "rep.files":         "Fichiers    : %1 FITS analysés (%2 lus avec succès)",
       "rep.fewFramesWarn": "ATTENTION : la détection statistique des outliers n'a PAS été exécutée - moins de 3 darks lisibles dans la série. Seuls les contrôles absolus, indépendants de la série, ont été appliqués (erreur de lecture, température, saturation, gradient spatial). Les contrôles relatifs à la série (médiane, bruit, pixels chauds) ont été ignorés.",
@@ -547,6 +549,27 @@ function truncateFilename(name, maxLen)
 // FITS KEYWORD READING
 // ============================================================================
 
+function numericKeyword(kw)
+{
+   // Value of a numeric FITS keyword, or null when there is none.
+   // parseFloat() alone is not enough: FITS allows D as the exponent letter,
+   // and parseFloat("3.0D+02") is 3, not 300. The text is read first because
+   // not every PixInsight version is known to convert D exponents itself.
+   var val = kw.strippedValue.trim();
+   if (val.length === 0)
+      return null;
+   // A unit may follow the number ("300 s")
+   var m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d+)?)(?:\s|$)/.exec(val);
+   var num = m ? parseFloat(m[1].replace(/[dD]/, "E")) : NaN;
+   if (isFinite(num))
+      return num;
+   if (kw.isNumeric && isFinite(kw.numericValue))
+      return kw.numericValue;
+
+   console.warningln(tr("warn.keyword", kw.name.trim(), val));
+   return null;
+}
+
 function readFITSKeywordsFromWindow(window)
 {
    // Reads FITS keywords straight from the open ImageWindow
@@ -572,12 +595,12 @@ function readFITSKeywordsFromWindow(window)
          var val = kw.strippedValue.trim();
 
          switch (name) {
-            case "GAIN":     result.gain = parseFloat(val); break;
-            case "OFFSET":   result.offset = parseFloat(val); break;
-            case "EXPTIME":  result.exptime = parseFloat(val); break;
-            case "EXPOSURE": if (result.exptime === null) result.exptime = parseFloat(val); break;
-            case "SET-TEMP": result.setTemp = parseFloat(val); break;
-            case "CCD-TEMP": result.ccdTemp = parseFloat(val); break;
+            case "GAIN":     result.gain = numericKeyword(kw); break;
+            case "OFFSET":   result.offset = numericKeyword(kw); break;
+            case "EXPTIME":  result.exptime = numericKeyword(kw); break;
+            case "EXPOSURE": if (result.exptime === null) result.exptime = numericKeyword(kw); break;
+            case "SET-TEMP": result.setTemp = numericKeyword(kw); break;
+            case "CCD-TEMP": result.ccdTemp = numericKeyword(kw); break;
             case "READOUTM": result.readoutMode = val; break;
             case "IMAGETYP": result.imageType = val; break;
             case "DATE-OBS": result.dateObs = val; break;
